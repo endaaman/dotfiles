@@ -3,8 +3,8 @@
 # 常駐しているディレクトリには、claude.ai/code やスマホのアプリから新しいセッションを何本でも立てられる。
 #
 #   claude-rc up <repo|org/repo|path>  起動して登録する (登録したものは boot でも立ち上がる)
-#   claude-rc new <repo|path> [名前]   1 本だけのセッションを立てる (終われば消える。hub が仕事を渡す先)
-#   claude-rc down <repo|path>         止めて登録を外す
+#   claude-rc new <repo|path> [名前]   1 本だけの対話セッションを立てる (hub が仕事を渡す先。up 済みでも立つ)
+#   claude-rc down <repo|path|名前>    止めて登録を外す (new で立てたものは名前で止める)
 #   claude-rc ls                       登録と起動状態の一覧
 #   claude-rc boot                     hub と登録済みをまとめて起動 (claude-rc.service から)
 #   claude-rc auth                     ログインの期限
@@ -105,14 +105,20 @@ can_push() {
 # 初めてのディレクトリでは「Trust <dir>? [y/N]」で止まる (信頼はディレクトリごとで、親を信頼しても効かない)。
 # push できる repo なら y を返す。それ以外は人に任せる
 answer_trust() {
-  local dir=$1 name=$2 w="=$SESSION:=$2"
+  local dir=$1 name=$2 w="=$SESSION:=$2" screen
   for _ in $(seq 20); do
     sleep 1
     running "$name" || return 0
-    if tmux capture-pane -p -J -t "$w" | grep -q "Connected"; then return 0; fi
-    if tmux capture-pane -p -J -t "$w" | grep -qE "^Trust .*\[y/N\]"; then
+    screen=$(tmux capture-pane -p -J -t "$w")
+    if grep -qE "Connected|remote-control is active" <<<"$screen"; then return 0; fi
+    # サーバー (up) は「Trust <dir>? [y/N]」、対話セッション (new) は「❯ No, exit / Yes, I trust this folder」
+    if grep -qE "^Trust .*\[y/N\]|Yes, I trust this folder" <<<"$screen"; then
       if can_push "$dir"; then
-        tmux send-keys -t "$w" y Enter
+        if grep -q "Yes, I trust this folder" <<<"$screen"; then
+          tmux send-keys -t "$w" Down Enter
+        else
+          tmux send-keys -t "$w" y Enter
+        fi
         echo "$name: push できる repo なので信頼した"
       else
         echo "$name: 信頼の確認で止まっている。中を見てから tmux attach -t $SESSION で y を返す" >&2
@@ -158,24 +164,44 @@ cmd_up() {
   start "$dir"
 }
 
-# 1 本だけのセッションを立てる (終われば window ごと消える。登録しない)。
-# hub がここに SendMessage で仕事を渡す
+# 1 本だけの対話セッションを Remote Control 付きで立てる。登録しない。/exit か claude-rc down <名前> で消える。
+# 同じフォルダに RC サーバーは 1 本しか立たないが、対話セッションなら up 済みの repo にも立つ。
+# hub はここに SendMessage で仕事を渡す
 cmd_new() {
   [ $# -ge 1 ] || die "使い方: claude-rc new <repo|org/repo|path> [名前]"
-  local dir name
+  local dir name w pane
   dir=$(resolve "$1")
   name=${2:-$(name_of "$dir")-$(date +%m%d-%H%M)}
   ensure_session
   running "$name" && die "$name は既にある"
+  w="=$SESSION:=$name"
   tmux new-window -d -t "=$SESSION:" -n "$name" -c "$dir" \
-    "$(printf '%q ' "$CLAUDE" remote-control --spawn session --name "$name" --permission-mode "$MODE"); echo '[claude-rc] 終了'; sleep 60"
-  echo "$name: 起動した ($dir)。ListAgents に $name-... で出る"
+    "$(printf '%q ' "$CLAUDE" --remote-control "$name" --permission-mode "$MODE")"
   answer_trust "$dir" "$name"
+  for _ in $(seq 30); do
+    running "$name" || die "$name: 起動直後に終わった"
+    tmux capture-pane -p -J -t "$w" | grep -q 'remote-control is active' && break
+    sleep 1
+  done
+  pane=$(tmux display-message -p -t "$w" '#{session_name}:#{window_id}.#{pane_id}')
+  if tmux capture-pane -p -J -t "$w" | grep -q 'remote-control is active'; then
+    echo "$name: 起動した ($dir)。ListAgents では tmux $pane の行"
+  else
+    echo "$name: 立ったが Remote Control が有効にならない。画面:" >&2
+    tmux capture-pane -p -J -t "$w" | grep -v '^\s*$' | tail -15 >&2
+    return 1
+  fi
 }
 
 cmd_down() {
-  [ $# -ge 1 ] || die "使い方: claude-rc down <repo|path>"
+  [ $# -ge 1 ] || die "使い方: claude-rc down <repo|path|new の名前>"
   local dir name
+  # new で立てた 1 本だけのセッションは window 名で指す
+  if [ "$1" != hub ] && running "$1" && ! grep -q "/$1\$" "$REG" 2>/dev/null; then
+    tmux kill-window -t "=$SESSION:=$1"
+    echo "$1: 止めた"
+    return
+  fi
   dir=$(resolve "$1")
   name=$(name_of "$dir")
   unregister "$dir"

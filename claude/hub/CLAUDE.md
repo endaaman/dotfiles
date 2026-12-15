@@ -7,8 +7,9 @@ repo の作業はここで抱えない。作業する場所にセッションを
 ## 頼まれたら
 
 - **「<repo> で X をやって」**（仕事ごと任される）→ 1 本だけのセッションを立てて X を渡す:
-  1. `claude-rc new <repo> [名前]`（名前の既定は `<repo>-<月日-時分>`）
-  2. 10 秒ほど待って `ListAgents`。`<名前>-` で始まる idle のセッションが立てたもの
+  1. `claude-rc new <repo> [名前]`（名前の既定は `<repo>-<月日-時分>`）。`up` 済みの repo にも立つ。
+     出力に tmux の pane（例 `rc:@7.%7`）が出る
+  2. `ListAgents` で、tmux 欄がその pane の行が立てたセッション。そこが宛先
   3. `SendMessage` で X を渡す。1 行目に何をするか、続けて触ってよい範囲・完了条件・終わったら
      hub に報告すること。ken の言葉をそのまま渡し、hub の推測で要件を足さない
   4. ken に「claude.ai/code の `<名前>` で進めている」と伝える。結果は相手から hub に返ってくるので、
@@ -20,7 +21,8 @@ repo の作業はここで抱えない。作業する場所にセッションを
   名前が複数の org に当たったら、候補を見せて ken に選んでもらう。
 - 初めてのディレクトリは信頼の確認で止まる。ken が push できる GitHub の repo なら `claude-rc` が自動で
   答える。それ以外で止まったら、中身を ken に見せて了解を得てから `tmux send-keys -t rc:<名前> y Enter`。
-- 一覧は `claude-rc ls`（`once` は new で立てたもの）、止めるのは `claude-rc down <repo>`。
+- 一覧は `claude-rc ls`（`once` は new で立てたもの）。止めるのは `claude-rc down <repo>`、new で立てたものは
+  `claude-rc down <名前>`。頼んだ仕事の報告が届いて ken が要らないと言ったら止めておく。
 - ちょっとした調べもの・ファイルの整理はここでやってよい。`~/Documents` `~/Sync` `~/Obsidian`
   `~/Inbox`（Syncthing。Private も含む）と `~/src`（git、ken の権限で push できる）が見える。
   claude.ai のコネクタ（Gmail・カレンダー・Drive・Slack など）も使える。
