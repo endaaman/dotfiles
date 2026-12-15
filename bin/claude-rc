@@ -10,6 +10,8 @@
 #   claude-rc auth                     ログインの期限
 #   claude-rc login [code|-]           再ログイン。引数なしで URL を出す。ブラウザで得たコードを
 #                                      付けてもう一度呼ぶと、待っている login に渡す (`-` で標準入力)
+#   claude-rc relogin <host>           手元で使う。<host> の再ログインを 1 コマンドで (ブラウザが開くので
+#                                      承認して「コードをコピー」を押すだけ)
 #
 # - tmux session `rc` の window 1 つが RC サーバー 1 つ (window 名 = repo 名)。ログは
 #   `tmux attach -t rc` で見る。サーバーが落ちたら (回線断が 10 分続くと自分から終了する)
@@ -281,8 +283,31 @@ cmd_login() {
   echo "ブラウザで開いて、出てきたコードを claude-rc login <code> に渡す" >&2
 }
 
+# 手元のマシンで使う。<host> の再ログインを 1 コマンドにする: ブラウザで URL が開くので、承認して
+# 「コードをコピー」を押すだけ。クリップボードを見張り、コードが来たら ssh で <host> に渡す
+cmd_relogin() {
+  [ $# -ge 1 ] || die "使い方: claude-rc relogin <host>"
+  local host=$1 out url code before
+  out=$(ssh "$host" '~/dotfiles/bin/claude-rc login' 2>/dev/null) || die "$host で login を始められない"
+  url=$(grep -m1 -o 'https://[^ ]*' <<<"$out") || die "URL が取れない: $out"
+  before=$(cb-paste 2>/dev/null | tr -d '[:space:]' || true)
+  echo "$url"
+  xdg-open "$url" >/dev/null 2>&1 || echo "上の URL をブラウザで開く" >&2
+  echo "承認して「コードをコピー」を押す (5 分待つ)" >&2
+  for _ in $(seq 300); do
+    sleep 1
+    code=$(cb-paste 2>/dev/null | tr -d '[:space:]') || continue
+    [ "$code" != "$before" ] || continue
+    if [[ $code =~ ^[A-Za-z0-9_-]{20,}#[A-Za-z0-9_-]{20,}$ ]]; then
+      printf '%s\n' "$code" | ssh "$host" '~/dotfiles/bin/claude-rc login -'
+      return
+    fi
+  done
+  die "コードが来なかった (claude-rc relogin $host でやり直す)"
+}
+
 case ${1:-} in
-  up|new|down|ls|boot|auth|login) c=$1; shift; "cmd_$c" "$@" ;;
+  up|new|down|ls|boot|auth|login|relogin) c=$1; shift; "cmd_$c" "$@" ;;
   _run) shift; _run "$@" ;;
   ''|-h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
   *) die "知らないサブコマンド: $1 (claude-rc --help)" ;;
