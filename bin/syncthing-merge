@@ -19,6 +19,12 @@
   そちらに最も近い (差がそちらの変更だけになる) ので、それを base にする。同点なら古い方。
   クリーンなら本体に書き戻して conflict コピーを消す。衝突したら、union に合うファイルは
   両方の行を残して書き戻し、それ以外は conflict コピーを残して手で直してもらう
+イベント: 残した衝突 (left) が新しく出たか、その conflict コピーが変わったときだけ、1 件 1 行の JSON を
+  $SYNCTHING_MERGE_EVENTS (既定 config と同じディレクトリの events.jsonl) に追記し、run ごとに 1 回
+  Discord の webhook に知らせる。記録するのは時刻・イベント ID・フォルダ・本体と conflict コピーの
+  相対パス・通知の結果だけで、中身は書かない。通知の本文には件数・時刻・イベント ID しか入れない
+  webhook の URL: $SYNCTHING_MERGE_WEBHOOK (既定 ~/.config/syncthing-merge/discord-webhook)。
+  同期されない場所に置く。無いか送れなければ通知だけ飛ばし、notified=false と理由を記録する
 """
 import argparse
 import datetime as dt
@@ -35,6 +41,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,6 +56,10 @@ CONFIG = Path(os.environ.get('SYNCTHING_MERGE_CONFIG')
               or HOME / 'Documents/dev/syncthing-merge/config.toml').expanduser()
 STATE = Path(os.environ.get('SYNCTHING_MERGE_STATE')
              or Path(os.environ.get('XDG_DATA_HOME') or HOME / '.local/share') / 'syncthing-merge').expanduser()
+EVENTS = Path(os.environ.get('SYNCTHING_MERGE_EVENTS') or CONFIG.parent / 'events.jsonl').expanduser()
+WEBHOOK = Path(os.environ.get('SYNCTHING_MERGE_WEBHOOK')
+               or Path(os.environ.get('XDG_CONFIG_HOME') or HOME / '.config') / 'syncthing-merge/discord-webhook'
+               ).expanduser()
 
 # Syncthing の命名: <拡張子を除いた名前>.sync-conflict-<YYYYMMDD-HHMMSS>-<最後に変更したデバイスの短縮 ID><拡張子>
 CONFLICT = re.compile(r'(?P<stem>.+)\.sync-conflict-(?P<stamp>\d{8}-\d{6})-(?P<dev>[A-Z0-9]*)(?P<ext>\.[^.]+)?')
@@ -425,15 +437,30 @@ class Run:
         except (OSError, ValueError):
             self.reported = {}
         self.reported_now = {}
+        self.events = []  # この run で新しく残した衝突 (通知と events.jsonl に回す)
 
     def say(self, msg, file=sys.stdout):
         self.said += 1
         print(msg, file=file)
 
     def report(self, key, value, msg):
+        """前の run から変わっていれば (または dry-run なら) msg を出して True"""
         self.reported_now[key] = value
         if self.dry or self.reported.get(key) != value:
             self.say(msg)
+            return True
+        return False
+
+    def keep(self, keys):
+        """この run で見られなかった (次回に回した) ものは、前の run の値を引き継ぐ。
+        落とすと、次に見たときに同じ衝突をまた新しいものとして出してしまう"""
+        for key in keys:
+            if key in self.reported and key not in self.reported_now:
+                self.reported_now[key] = self.reported[key]
+
+    def left(self, folder, main, copy, n):
+        if not self.dry:
+            self.events.append({'folder': folder.name, 'main': main, 'copy': copy, 'conflicts': n})
 
     def save(self):
         if self.reported_now != self.reported:
@@ -491,10 +518,12 @@ def merge_main(folder, sh, main, copies, run):
     wrote = None   # 自分が書き戻した本体。直後の「最近変わった」判定から外す
     virtual = []   # dry-run で、本当なら影の git に入る版
     head = None
-    for c in copies:
+    for i, c in enumerate(copies):
         cpath = folder.root / c.rel
         cname = c.rel.rpartition('/')[2]
         key = f'{folder.name}/{c.rel}'
+        # ここから先を次回に回して return するとき、残した衝突の記録を引き継ぐ
+        rest = [f'{folder.name}/{x.rel}' for x in copies[i:]]
         try:
             mst = os.lstat(mpath)
         except FileNotFoundError:
@@ -507,9 +536,11 @@ def merge_main(folder, sh, main, copies, run):
             if (sig(mst) != wrote and run.recent(mst)) or run.recent(cst):
                 if run.dry:
                     run.say(f'wait   {key}  ({run.settle:.0f} 秒以内に変更あり。次回に回す)')
+                run.keep(rest)
                 return
             ours, theirs = mpath.read_bytes(), cpath.read_bytes()
         except FileNotFoundError:  # 走査の後に同期で消えた。次回に見直す
+            run.keep(rest)
             return
         if theirs == ours:
             action, result, note = 'same', ours, '中身が本体と同じ'
@@ -521,8 +552,10 @@ def merge_main(folder, sh, main, copies, run):
                 result, _ = merge3(ours, base, theirs, union=True)
                 action, note = 'union', f'衝突 {n} か所を両方残した、base: {desc}'
             elif n:
-                run.report(key, f'left:{cst.st_size}:{cst.st_mtime_ns}',
-                           f'left   {label} ← {cname}  (衝突 {n} か所。conflict コピーを残した、base: {desc})')
+                if run.report(key, f'left:{cst.st_size}:{cst.st_mtime_ns}',
+                              f'left   {label} ← {cname}  (衝突 {n} か所。conflict コピーを残した、base: {desc})'):
+                    run.left(folder, main, c.rel, n)
+                run.keep(rest[1:])
                 return
             if result == ours:
                 note += '。本体は変わらず'
@@ -541,6 +574,7 @@ def merge_main(folder, sh, main, copies, run):
                 replace_file(mpath, result, mst)
             except Raced:
                 run.say(f'raced  {label}  (読んだ後に書き換わった。次回やり直す)')
+                run.keep(rest)
                 return
             wrote = sig(os.lstat(mpath))
         os.unlink(cpath)
@@ -569,7 +603,72 @@ def run_folders(folders, run):
         except (GitError, OSError) as e:
             run.say(f'error  {folder.name}: {e}', file=sys.stderr)
             run.failed = True
+            run.keep([k for k in run.reported if k.startswith(f'{folder.name}/')])
     return 1 if run.failed else 0
+
+
+def notify(text):
+    """Discord の webhook に text を送る。(送れたか, 送れなかった理由)。
+    理由に URL が混ざらないよう、例外の文面はそのまま使わない"""
+    try:
+        url = WEBHOOK.read_text().strip()
+    except FileNotFoundError:
+        return False, f'webhook ファイルが無い ({WEBHOOK})'
+    except OSError as e:
+        return False, f'webhook ファイルを読めない ({WEBHOOK}: {e.strerror})'
+    if not url:
+        return False, f'webhook ファイルが空 ({WEBHOOK})'
+    body = json.dumps({'content': text, 'allowed_mentions': {'parse': []}}).encode()
+    # 既定の Python-urllib の User-Agent は Discord (Cloudflare) に弾かれることがある
+    req = urllib.request.Request(url, data=body, method='POST', headers={
+        'Content-Type': 'application/json', 'User-Agent': 'syncthing-merge'})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            r.read()
+        return True, None
+    except urllib.error.HTTPError as e:
+        return False, f'送れなかった (HTTP {e.code})'
+    except urllib.error.URLError as e:
+        reason = e.reason.strerror if isinstance(e.reason, OSError) and e.reason.strerror else type(e.reason).__name__
+        return False, f'送れなかった ({reason})'
+    except Exception as e:  # ValueError (URL の形が変) など。文面に URL が入るので型名だけ
+        return False, f'送れなかった ({type(e).__name__})'
+
+
+def emit_events(run):
+    """この run で新しく残した衝突を、通知して events.jsonl に追記する。失敗してもマージは止めない"""
+    if not run.events:
+        return
+    now = dt.datetime.fromtimestamp(run.now).astimezone()
+    eid = f'{now:%Y%m%d-%H%M%S}-{os.urandom(2).hex()}'
+    text = f'syncthing-merge: 未解決の衝突 {len(run.events)} 件（{now:%Y-%m-%d %H:%M}、event {eid}）。詳細は hub に'
+    ok, why = notify(text)
+    if ok:
+        run.say(f'notify event {eid}: {len(run.events)} 件を知らせた')
+    else:
+        run.say(f'notify event {eid}: 知らせていない ({why})', file=sys.stderr)
+    rows = [{'time': now.isoformat(timespec='seconds'), 'event': eid, **e, 'notified': ok}
+            | ({} if ok else {'reason': why}) for e in run.events]
+    try:
+        EVENTS.parent.mkdir(parents=True, exist_ok=True)
+        with open(EVENTS, 'a', encoding='utf-8') as f:
+            f.write(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows))
+    except OSError as e:
+        run.say(f'error  events.jsonl に書けない ({EVENTS}): {e}', file=sys.stderr)
+
+
+def read_events():
+    try:
+        text = EVENTS.read_text(encoding='utf-8')
+    except FileNotFoundError:
+        return []
+    out = []
+    for line in text.splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass
+    return out
 
 
 def setup(quiet):
@@ -604,6 +703,7 @@ def cmd_run(args):
             print('ほかの run が動いているのでやめる', file=sys.stderr)
             return 0
         rc = run_folders(folders, run)
+        emit_events(run)
         run.save()
     return rc
 
@@ -626,6 +726,19 @@ def cmd_status(_args):
             print(f'  影の git {sh.dir} ({n} commit、最後 {last})')
         else:
             print(f'  影の git {sh.dir} (まだ無い。最初の run で作る)')
+    print(f'\nイベント {EVENTS}')
+    print(f'webhook  {WEBHOOK} ({"ある" if WEBHOOK.is_file() else "無い。通知しない"})')
+    # conflict コピーがまだ残っていて、通知できなかったもの
+    roots = {f.name: f.root for f in folders}
+    unsent = [e for e in read_events() if not e.get('notified') and e.get('folder') in roots
+              and e.get('copy') and os.path.lexists(roots[e['folder']] / e['copy'])]
+    if unsent:
+        print(f'未通知の衝突 {len(unsent)} 件:')
+        for e in unsent:
+            print(f'  {e.get("time")}  event {e.get("event")}  {e["folder"]}/{e.get("main")} '
+                  f'← {e["copy"].rpartition("/")[2]}  ({e.get("reason")})')
+    else:
+        print('未通知の衝突 なし')
     print('\nいま run すると:')
     run = Run(settle, dry=True)
     rc = run_folders(folders, run)
