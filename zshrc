@@ -12,6 +12,11 @@ case $_ssh_auth_sock_orig in
     ;;
 esac
 unset _ssh_auth_sock_orig
+# agent のパスは openssh_agent に揃えた（systemd/dotfiles-ssh-agent.service の冒頭）。.zshrc.pre が旧パスの
+# ssh-agent.socket を指したままなら付け替える。各機の .zshrc.pre からその行を消したら、この 3 行は要らない
+if [[ $SSH_AUTH_SOCK == ${XDG_RUNTIME_DIR:-/run/user/$UID}/ssh-agent.socket && ! -S $SSH_AUTH_SOCK ]]; then
+  export SSH_AUTH_SOCK=${XDG_RUNTIME_DIR:-/run/user/$UID}/openssh_agent
+fi
 alias r=reload-zsh
 function _reload-zsh() {
   BUFFER='reload-zsh'
