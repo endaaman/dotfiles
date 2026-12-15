@@ -1,17 +1,9 @@
-# Ubuntu (openssh-client) が ssh-agent を配らないディストロ用の予備。Ubuntu では enable しない。
-#
-# Ubuntu は ssh-agent.socket（%t/openssh_agent を listen し、最初の接続で ssh-agent.service を
-# 起動する socket activation）を有効化した状態で配る。以前ここは同名の ssh-agent.service で、
-# ~/.local/share/systemd/user が /usr/lib/systemd/user より優先されるため標準を上書きしていた。
-# socket から起動されるのはこちらで、受け取った fd を使わず別のパスに bind するので、
-# openssh_agent は誰も accept しないまま残り、そこへ繋いだ ssh が全部止まった（2026-12-16、enda-bot）。
-# パスは標準と同じ openssh_agent に揃えてある（env.conf もこれを指す）。
-#
-# 使うとき: systemctl --user enable --now dotfiles-ssh-agent.service
+# ssh-agent.socket を配らないディストロ（Arch）用。Ubuntu は標準の ssh-agent.socket を使うので、
+# install はこれを enable しない。パスは標準と同じ openssh_agent（env.conf もこれを指す）。
 # ~/.ssh/config に AddKeysToAgent yes を入れておく。
 
 [Unit]
-Description=SSH key agent (dotfiles fallback)
+Description=SSH key agent
 ConditionPathExists=!/usr/lib/systemd/user/ssh-agent.socket
 
 [Service]

@@ -351,19 +351,6 @@ done
 # mask (= /dev/null への symlink) で止める。disable だと preset で復活するので mask。
 link /dev/null "$HOME/.config/systemd/user/gpg-agent-ssh.socket"
 
-# 旧 systemd/ssh-agent.service（Ubuntu 標準の ssh-agent.service を上書きして socket activation を壊していた。
-# 経緯は systemd/dotfiles-ssh-agent.service の冒頭）へのリンクが残っていれば外す。
-for old in "$HOME/.local/share/systemd/user/ssh-agent.service" \
-           "$HOME/.config/systemd/user/default.target.wants/ssh-agent.service"; do
-  [ -L "$old" ] || continue
-  case "$(readlink "$old")" in
-    "$DOTFILES/systemd/ssh-agent.service"|"$HOME/.local/share/systemd/user/ssh-agent.service") ;;
-    *) continue ;;
-  esac
-  $DRY_RUN || rm "$old"
-  emit relink "$old" "旧 ssh-agent.service へのリンクを外した（daemon-reload と restart ssh-agent.service が要る）"
-done
-
 # Ubuntu は標準の ssh-agent.socket に任せる。それが無いディストロ（Arch など）では dotfiles の予備を
 # enable する（= default.target.wants へのリンク。systemctl enable と同じ形）。
 if [ -e /usr/lib/systemd/user/ssh-agent.socket ]; then
