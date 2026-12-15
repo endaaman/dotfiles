@@ -1,0 +1,15 @@
+[Unit]
+Description=DeepSeek Harness Web UI on the tailnet (dsh-web)
+
+[Service]
+ExecStart=%h/dotfiles/bin/dsh-web run
+# サンドボックスなし・承認なし (claude-rc や git を自由に叩かせる。ken 決定 2026-12-15)
+Environment=DSH_PERMISSION_MODE=danger-full-access
+# 利用状況の送信を止める (セッションの OTLP と、起動時のテレメトリ行)
+Environment=DSH_TELEMETRY_MODE=DISABLED
+Environment=DSH_TELEMETRY_DISABLED=1
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

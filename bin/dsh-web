@@ -1,0 +1,114 @@
+#!/bin/bash
+# DeepSeek Harness (dsh) の Web UI を tailnet にだけ出す。ブラウザやスマホから入る受付で、
+# 重い仕事は claude-rc で Claude Code のセッションを立てて渡す (振る舞いは dotfiles の dsh/AGENTS.md)。
+#
+#   dsh-web run           tailnet の IP に bind して dsh --profile web を起動 (dsh.service から)
+#   dsh-web url [--qr]    ログイン用の URL (token 付き) を出す。--qr で端末に QR も出す (スマホ用)
+#   dsh-web open <host>   手元で使う。<host> のログイン URL をブラウザで開く
+#   dsh-web install       DSH_VERSION の dsh を mise の node に入れる (run は版が違えば自分で呼ぶ)
+#
+# - 版は下の DSH_VERSION で固定する。dsh はプレリリースしか出ておらず、版ごとに破壊的変更が入るので
+#   latest を追わない。上げるときはここを書き換えて `systemctl --user restart dsh`
+# - bind は tailscale の IPv4 だけ (LAN には出さない)。0.0.0.0 は dsh が拒否する。
+#   ホスト名 (MagicDNS の短い名前と FQDN) は --trusted-host で通す
+# - ログイン: 起動のたびに token が変わる。token 付き URL を一度開くと 30 日有効の cookie になり、
+#   再起動しても cookie は生きる。cookie はアドレスごと (短い名前・FQDN・IP は別々のログイン)。
+#   ログイン済みのブラウザの Settings → Remote connection で、スマホをペアリングしてもよい
+# - URL は credential。人に渡さない (起動時に journal に出る。url はそこから読む)
+# - 作業場所 (cwd) は ~/dsh。~/hub は Claude の受付で CLAUDE.md があり、dsh も CLAUDE.md を
+#   読むので分ける。Claude からの報告は ~/dsh/reports/ に置かせる
+# - 指示 dsh/AGENTS.md → ~/.dsh/AGENTS.md、skill dsh/skills/* → ~/.dsh/skills/ (run が張る)
+# - 権限 (danger-full-access) とテレメトリ無効は dsh.service の Environment
+set -euo pipefail
+
+DSH_VERSION=0.3.0-rc.2
+PORT=${DSH_WEB_PORT:-3080}
+WORK=$HOME/dsh
+DOTFILES=$HOME/dotfiles
+DSH_HOME_DIR=${DSH_HOME:-$HOME/.dsh}
+MISE=$HOME/.local/bin/mise
+UNIT=dsh.service
+# npm は依存の install script を既定で走らせない。dsh が動くのに要るもの (pty の prebuild 確認・
+# spawn-helper の実行ビット・koffi の prebuild) だけ許す
+ALLOW_SCRIPTS=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs
+
+die() { echo "dsh-web: $*" >&2; exit 1; }
+
+# mise の node (グローバルの既定) を PATH に足す。dsh の bash ツールもこの PATH を引き継ぐ
+use_node() {
+  local node
+  node=$("$MISE" where node 2>/dev/null) || die "mise の node が無い (dotfiles の ./install mise)"
+  export PATH="$HOME/dotfiles/bin:$HOME/.local/bin:$node/bin:$PATH"
+}
+
+cmd_install() {
+  use_node
+  echo "dsh-web: @deepseek-ai/dsh@$DSH_VERSION を入れる" >&2
+  npm i -g --allow-scripts="$ALLOW_SCRIPTS" "@deepseek-ai/dsh@$DSH_VERSION" >&2
+}
+
+link_config() {
+  local d
+  mkdir -p "$DSH_HOME_DIR/skills" "$WORK/reports"
+  ln -sfn "$DOTFILES/dsh/AGENTS.md" "$DSH_HOME_DIR/AGENTS.md"
+  for d in "$DOTFILES"/dsh/skills/*/; do
+    [ -d "$d" ] || continue
+    ln -sfn "${d%/}" "$DSH_HOME_DIR/skills/$(basename "$d")"
+  done
+}
+
+cmd_run() {
+  local ip= fqdn short
+  use_node
+  # node を mise で上げると npm -g の中身は置いていかれるので、版が違えば入れ直す
+  if [ "$(dsh --version 2>/dev/null)" != "$DSH_VERSION" ]; then cmd_install; fi
+  link_config
+  # 起動直後は tailscale がまだ IP を持っていないことがある
+  for _ in $(seq 60); do
+    ip=$(tailscale ip -4 2>/dev/null | head -1) || true
+    [ -n "$ip" ] && break
+    sleep 2
+  done
+  [ -n "$ip" ] || die "tailscale の IPv4 が取れない"
+  fqdn=$(tailscale status --json | jq -r '.Self.DNSName')
+  fqdn=${fqdn%.}
+  short=${fqdn%%.*}
+  [ -n "$short" ] || die "tailscale のホスト名が取れない"
+  cd "$WORK"
+  exec dsh --profile web --no-open --host "$ip" --port "$PORT" \
+    --public-url "http://$short:$PORT/" --trusted-host "$short" --trusted-host "$fqdn"
+}
+
+# 今のプロセスが起動時に出した `dsh web: http://...?token=...` を journal から拾う
+cmd_url() {
+  local qr=false since url=
+  [ "${1:-}" = --qr ] && qr=true
+  systemctl --user is-active -q "$UNIT" || die "$UNIT が動いていない (systemctl --user status $UNIT)"
+  since=$(systemctl --user show -p ExecMainStartTimestamp --value "$UNIT")
+  for _ in $(seq 30); do
+    url=$(journalctl --user -u "$UNIT" --since "$since" -o cat --no-pager 2>/dev/null |
+      sed 's/\x1b\[[0-9;]*m//g' | grep -oE 'https?://[^[:space:]]*[?&]token=[^[:space:]]+' | tail -1) || true
+    [ -n "$url" ] && break
+    sleep 1
+  done
+  [ -n "$url" ] || die "URL が journal に無い (journalctl --user -u $UNIT)"
+  echo "$url"
+  if $qr; then
+    command -v qrencode >/dev/null || die "qrencode が無い (sudo apt install qrencode)"
+    qrencode -t ansiutf8 "$url"
+  fi
+}
+
+# 手元のマシンで使う。ssh で URL を取ってきてブラウザで開く
+cmd_open() {
+  [ $# -ge 1 ] || die "使い方: dsh-web open <host>"
+  local url
+  url=$(ssh "$1" '~/dotfiles/bin/dsh-web url') || die "$1 で URL が取れない"
+  xdg-open "$url" >/dev/null 2>&1 || { echo "$url"; echo "上の URL をブラウザで開く" >&2; }
+}
+
+case ${1:-} in
+  run|url|open|install) c=$1; shift; "cmd_$c" "$@" ;;
+  ''|-h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
+  *) die "知らないサブコマンド: $1 (dsh-web --help)" ;;
+esac
