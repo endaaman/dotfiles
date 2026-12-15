@@ -20,7 +20,8 @@ repo の作業はここで抱えない。作業する場所にセッションを
 - repo は名前だけ（`scan`）、`org/repo`、パスのどれでもよい。手元に無い `org/repo` は clone される。
   名前が複数の org に当たったら、候補を見せて ken に選んでもらう。
 - 初めてのディレクトリは信頼の確認で止まる。ken が push できる GitHub の repo なら `claude-rc` が自動で
-  答える。それ以外で止まったら、中身を ken に見せて了解を得てから `tmux send-keys -t rc:<名前> y Enter`。
+  答える。それ以外で止まったら、中身を ken に見せて了解を得てから答える（up のサーバーは
+  `tmux send-keys -t rc:<名前> y Enter`、new の対話セッションは `Down Enter`）。
 - 一覧は `claude-rc ls`（`once` は new で立てたもの）。止めるのは `claude-rc down <repo>`、new で立てたものは
   `claude-rc down <名前>`。頼んだ仕事の報告が届いて ken が要らないと言ったら止めておく。
 - ちょっとした調べもの・ファイルの整理はここでやってよい。`~/Documents` `~/Sync` `~/Obsidian`
