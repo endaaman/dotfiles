@@ -21,10 +21,9 @@
   両方の行を残して書き戻し、それ以外は conflict コピーを残して手で直してもらう
 イベント: 残した衝突 (left) が新しく出たか、その conflict コピーが変わったときだけ、1 件 1 行の JSON を
   $SYNCTHING_MERGE_EVENTS (既定 config と同じディレクトリの events.jsonl) に追記し、run ごとに 1 回
-  Discord の webhook に知らせる。記録するのは時刻・イベント ID・フォルダ・本体と conflict コピーの
-  相対パス・通知の結果だけで、中身は書かない。通知の本文には件数・時刻・イベント ID しか入れない
-  webhook の URL: $SYNCTHING_MERGE_WEBHOOK (既定 ~/.config/syncthing-merge/discord-webhook)。
-  同期されない場所に置く。無いか送れなければ通知だけ飛ばし、notified=false と理由を記録する
+  duet-notify (同じディレクトリ。Duet の Discord webhook) で知らせる。記録するのは時刻・イベント ID・
+  フォルダ・本体と conflict コピーの相対パス・通知の結果だけで、中身は書かない。通知の本文には件数・
+  時刻・イベント ID しか入れない。送れなければ通知だけ飛ばし、notified=false と理由を記録する
 """
 import argparse
 import datetime as dt
@@ -41,8 +40,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -57,9 +54,7 @@ CONFIG = Path(os.environ.get('SYNCTHING_MERGE_CONFIG')
 STATE = Path(os.environ.get('SYNCTHING_MERGE_STATE')
              or Path(os.environ.get('XDG_DATA_HOME') or HOME / '.local/share') / 'syncthing-merge').expanduser()
 EVENTS = Path(os.environ.get('SYNCTHING_MERGE_EVENTS') or CONFIG.parent / 'events.jsonl').expanduser()
-WEBHOOK = Path(os.environ.get('SYNCTHING_MERGE_WEBHOOK')
-               or Path(os.environ.get('XDG_CONFIG_HOME') or HOME / '.config') / 'syncthing-merge/discord-webhook'
-               ).expanduser()
+NOTIFY = Path(__file__).resolve().parent / 'duet-notify'
 
 # Syncthing の命名: <拡張子を除いた名前>.sync-conflict-<YYYYMMDD-HHMMSS>-<最後に変更したデバイスの短縮 ID><拡張子>
 CONFLICT = re.compile(r'(?P<stem>.+)\.sync-conflict-(?P<stamp>\d{8}-\d{6})-(?P<dev>[A-Z0-9]*)(?P<ext>\.[^.]+)?')
@@ -608,31 +603,14 @@ def run_folders(folders, run):
 
 
 def notify(text):
-    """Discord の webhook に text を送る。(送れたか, 送れなかった理由)。
-    理由に URL が混ざらないよう、例外の文面はそのまま使わない"""
+    """duet-notify で text を送る。(送れたか, 送れなかった理由)"""
     try:
-        url = WEBHOOK.read_text().strip()
-    except FileNotFoundError:
-        return False, f'webhook ファイルが無い ({WEBHOOK})'
-    except OSError as e:
-        return False, f'webhook ファイルを読めない ({WEBHOOK}: {e.strerror})'
-    if not url:
-        return False, f'webhook ファイルが空 ({WEBHOOK})'
-    body = json.dumps({'content': text, 'allowed_mentions': {'parse': []}}).encode()
-    # 既定の Python-urllib の User-Agent は Discord (Cloudflare) に弾かれることがある
-    req = urllib.request.Request(url, data=body, method='POST', headers={
-        'Content-Type': 'application/json', 'User-Agent': 'syncthing-merge'})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            r.read()
+        r = subprocess.run([sys.executable, str(NOTIFY), '--', text], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, f'duet-notify を実行できない ({type(e).__name__})'
+    if r.returncode == 0:
         return True, None
-    except urllib.error.HTTPError as e:
-        return False, f'送れなかった (HTTP {e.code})'
-    except urllib.error.URLError as e:
-        reason = e.reason.strerror if isinstance(e.reason, OSError) and e.reason.strerror else type(e.reason).__name__
-        return False, f'送れなかった ({reason})'
-    except Exception as e:  # ValueError (URL の形が変) など。文面に URL が入るので型名だけ
-        return False, f'送れなかった ({type(e).__name__})'
+    return False, r.stderr.strip().removeprefix('duet-notify: ') or f'duet-notify が {r.returncode} で終わった'
 
 
 def emit_events(run):
@@ -727,7 +705,9 @@ def cmd_status(_args):
         else:
             print(f'  影の git {sh.dir} (まだ無い。最初の run で作る)')
     print(f'\nイベント {EVENTS}')
-    print(f'webhook  {WEBHOOK} ({"ある" if WEBHOOK.is_file() else "無い。通知しない"})')
+    chk = subprocess.run([sys.executable, str(NOTIFY), '--check'], capture_output=True, text=True)
+    print(f'通知     duet-notify の {chk.stdout.strip() or chk.stderr.strip()}'
+          f'{"" if chk.returncode == 0 else "。通知しない"}')
     # conflict コピーがまだ残っていて、通知できなかったもの
     roots = {f.name: f.root for f in folders}
     unsent = [e for e in read_events() if not e.get('notified') and e.get('folder') in roots

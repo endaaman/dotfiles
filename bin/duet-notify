@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Duet のメインチャンネル (Discord) に短い通知を送る。
+
+  duet-notify "本文"        引数を本文にして送る
+  echo 本文 | duet-notify   引数が無ければ標準入力を本文にする
+  duet-notify --check       webhook ファイルの場所とあるかどうかを出す (送らない)
+
+webhook の URL: $DUET_NOTIFY_WEBHOOK (既定 ~/.config/duet/discord-webhook) に 1 行。
+  権限 600、Syncthing・dotfiles の外 (enda-bot にだけ置く)。URL は出力・エラーに出さない
+本文は 2000 字で切る。メンション (@everyone・@here・ユーザー・ロール) は効かせない
+終了コード: 0 送れた / 1 送れなかった (理由を標準エラーに) / 2 使い方の誤り・本文が空
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+WEBHOOK = Path(os.environ.get('DUET_NOTIFY_WEBHOOK')
+               or Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'duet/discord-webhook'
+               ).expanduser()
+LIMIT = 2000  # Discord の content の上限
+TRUNCATED = '…(省略)'
+
+
+def clip(text):
+    text = text.strip()
+    return text if len(text) <= LIMIT else text[:LIMIT - len(TRUNCATED)] + TRUNCATED
+
+
+def send(text):
+    """text を送る。(送れたか, 送れなかった理由)。理由に URL が混ざらないよう、例外の文面はそのまま使わない"""
+    try:
+        url = WEBHOOK.read_text().strip()
+    except FileNotFoundError:
+        return False, f'webhook ファイルが無い ({WEBHOOK})'
+    except OSError as e:
+        return False, f'webhook ファイルを読めない ({WEBHOOK}: {e.strerror})'
+    if not url:
+        return False, f'webhook ファイルが空 ({WEBHOOK})'
+    body = json.dumps({'content': clip(text), 'allowed_mentions': {'parse': []}}).encode()
+    # 既定の Python-urllib の User-Agent は Discord (Cloudflare) に弾かれることがある
+    req = urllib.request.Request(url, data=body, method='POST', headers={
+        'Content-Type': 'application/json', 'User-Agent': 'duet-notify'})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            r.read()
+        return True, None
+    except urllib.error.HTTPError as e:
+        return False, f'送れなかった (HTTP {e.code})'
+    except urllib.error.URLError as e:
+        reason = e.reason.strerror if isinstance(e.reason, OSError) and e.reason.strerror else type(e.reason).__name__
+        return False, f'送れなかった ({reason})'
+    except Exception as e:  # ValueError (URL の形が変) など。文面に URL が入るので型名だけ
+        return False, f'送れなかった ({type(e).__name__})'
+
+
+def main(argv):
+    if argv[:1] in (['-h'], ['--help']):
+        print(__doc__.strip())
+        return 0
+    if argv == ['--check']:
+        ok = WEBHOOK.is_file()
+        print(f'webhook {WEBHOOK} ({"ある" if ok else "無い"})')
+        return 0 if ok else 1
+    if argv[:1] == ['--']:
+        argv = argv[1:]
+    elif argv[:1] and argv[0].startswith('-'):
+        print(f'duet-notify: 知らないオプション {argv[0]}', file=sys.stderr)
+        return 2
+    text = ' '.join(argv) if argv else sys.stdin.read()
+    if not text.strip():
+        print('duet-notify: 本文が空', file=sys.stderr)
+        return 2
+    ok, why = send(text)
+    if not ok:
+        print(f'duet-notify: {why}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

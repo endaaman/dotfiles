@@ -67,6 +67,8 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
 - **他セッションへの連絡は `SendMessage`**。tmux にキーは送らない（実行中の画面を踏み潰す）。
   `@path` は相手側で何も添付されないので本文を書く。permission mode が違う session への
   メッセージは相手側で承認待ちになる。
+- **Duet に知らせるときは `duet-notify "本文"`**（enda-bot の Discord webhook 経由で Duet の
+  メインチャンネルへ届く。2000 字で切られる）。
 - **他 repo に手が及ぶときは、その repo のセッションに先に一声かける**（ken 指示 2026-09-26）。
   対象: 相手 repo のファイルを編集する / 相手 repo の dev サーバーを再起動する / 共有資源
   （共有 Postgres のコンテナ・DB、ブラウザ）を作り直す・止める / 契約面（app の `/vision/v0/*`、
