@@ -69,6 +69,13 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
   メッセージは相手側で承認待ちになる。
 - **Duet に知らせるときは `duet-notify "本文"`**（enda-bot の Discord webhook 経由で Duet の
   メインチャンネルへ届く。2000 字で切られる）。
+- **権限モードは会話ログで確かめる。** 起動フラグ（`--permission-mode`・`ps`）は新しく立てる会話にしか効かず、
+  開き直した会話は元のモードで戻る。実際のモードは `~/.claude/projects/<dir>/<session>.jsonl` の直近の
+  `"permissionMode"`。enda-bot の常駐分は `claude-rc ls` の MODE 欄で見られる。
+- **Duet の受け口は enda-bot の duet（`~/duet`、auto）。** Duet の「メッセージを常に許可」は受け手が auto のときだけ効く。
+  hub は ken が直接使うので bypassPermissions のままにし、Duet の受け口にしない。
+- **受け口・宛先・権限モードを変えたら、関係するメモとルールを同じ作業で直す**（hub・duet の CLAUDE.md、
+  dotfiles の `claude/`、各 memory、Duet 側のメモ）。片方だけ直すと、古い宛先に送られ続ける。
 - **他 repo に手が及ぶときは、その repo のセッションに先に一声かける**（ken 指示 2026-09-26）。
   対象: 相手 repo のファイルを編集する / 相手 repo の dev サーバーを再起動する / 共有資源
   （共有 Postgres のコンテナ・DB、ブラウザ）を作り直す・止める / 契約面（app の `/vision/v0/*`、
@@ -81,6 +88,9 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
 - **編集がレースしたら**（同一ファイルの競合・push の衝突・他人の書きかけなど）、ken に聞く前に
   持ち主のセッションに `SendMessage` で状況と提案を伝えて分担を決める。自分の session で拒否された作業を相手に
   やらせるのは禁止（権限の抜け道）。
+
+**仮説は 1 回のテストで確かめてから報告する。** 「直った」「こうなっているはず」は、実際に 1 回動かして
+（送る・叩く・ログを見る）結果を見てから言う。確かめていないなら、確かめていないと書く。
 
 **判断に迷っても止まらない。** 無難な方を選び、根拠を残して（issue コメント・報告）先へ進む。
 ken は後から方向修正する。事前確認が要るのは、どちらに倒しても手戻りが大きいときだけ。

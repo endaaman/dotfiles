@@ -40,7 +40,7 @@ EOF
 
 - 報告: `cat ~/dsh/reports/<名前>.md`。まだ無ければ作業中
 - 画面: `tmux capture-pane -p -J -t rc:<名前> | grep -v '^\s*$' | tail -40`
-- 一覧: `claude-rc ls`（`up` は常駐、`once` は new で立てたもの）
+- 一覧: `claude-rc ls`（`up` は常駐、`once` は new で立てたもの。MODE は各ディレクトリの直近の会話のログ上の権限モード）
 - bash ツールは 60 秒ほどで切れるので、報告を sleep で待ち続けない。ken に聞かれたときに見る
 - 立てたセッションの window にキーを送らない（作業中の画面を壊す）。追加で頼みたいことは
   ken に claude.ai/code の `<名前>` で言ってもらうか、報告を踏まえて新しいセッションを立てる

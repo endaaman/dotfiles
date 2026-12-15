@@ -7,7 +7,7 @@
 #                                      1 本だけの対話セッションを立てる (up 済みでも立つ)。依頼を付けると
 #                                      それを最初のメッセージにする (`-- -` で標準入力)
 #   claude-rc down <repo|path|名前>    止めて登録を外す (new で立てたものは名前で止める)
-#   claude-rc ls                       登録と起動状態の一覧
+#   claude-rc ls                       登録と起動状態の一覧。各ディレクトリの直近の会話の、ログ上の権限モードも出す
 #   claude-rc boot                     hub・duet と登録済みをまとめて起動 (claude-rc.service から)
 #   claude-rc auth                     ログインの期限
 #   claude-rc login [code|-]           再ログイン。引数なしで URL を出す。ブラウザで得たコードを
@@ -231,19 +231,31 @@ cmd_down() {
   fi
 }
 
+# dir で直近に動いた会話の、ログ上の権限モード (起動フラグではない) と会話 ID の頭 8 文字
+# 開き直した会話は起動フラグと違うモードで戻ることがあるので、ここで実際のモードを見る
+mode_of() {
+  local proj log m
+  proj=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g')
+  log=$(ls -t "$proj"/*.jsonl 2>/dev/null | head -1) || true
+  [ -n "$log" ] || { echo "-"; return; }
+  m=$(tac "$log" | grep -m1 -o '"permissionMode":"[A-Za-z]*"' | cut -d'"' -f4) || true
+  echo "${m:--} ($(basename "$log" .jsonl | cut -c1-8))"
+}
+
 cmd_ls() {
   local dir name known=" shell login "
+  printf '%-5s %-20s %-30s %s\n' STATE NAME 'MODE (latest conversation)' DIR
   for dir in "$HUB" "$DUET" $( [ -f "$REG" ] && cat "$REG" ); do
     name=$(name_of "$dir")
     known+="$name "
     if running "$name"; then st=up; else st=down; fi
-    printf '%-5s %-20s %s\n' "$st" "$name" "$dir"
+    printf '%-5s %-20s %-30s %s\n' "$st" "$name" "$(mode_of "$dir")" "$dir"
   done
   # new で立てた 1 本だけのセッション
   tmux list-windows -t "=$SESSION" -F '#W	#{pane_current_path}' 2>/dev/null |
     while IFS=$'\t' read -r name dir; do
       case $known in *" $name "*) continue ;; esac
-      printf '%-5s %-20s %s\n' once "$name" "$dir"
+      printf '%-5s %-20s %-30s %s\n' once "$name" "$(mode_of "$dir")" "$dir"
     done
 }
 
