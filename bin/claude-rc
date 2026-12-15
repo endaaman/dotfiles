@@ -3,7 +3,9 @@
 # 常駐しているディレクトリには、claude.ai/code やスマホのアプリから新しいセッションを何本でも立てられる。
 #
 #   claude-rc up <repo|org/repo|path>  起動して登録する (登録したものは boot でも立ち上がる)
-#   claude-rc new <repo|path> [名前]   1 本だけの対話セッションを立てる (hub が仕事を渡す先。up 済みでも立つ)
+#   claude-rc new <repo|path> [名前] [-- <依頼>]
+#                                      1 本だけの対話セッションを立てる (up 済みでも立つ)。依頼を付けると
+#                                      それを最初のメッセージにする (`-- -` で標準入力)
 #   claude-rc down <repo|path|名前>    止めて登録を外す (new で立てたものは名前で止める)
 #   claude-rc ls                       登録と起動状態の一覧
 #   claude-rc boot                     hub と登録済みをまとめて起動 (claude-rc.service から)
@@ -170,15 +172,24 @@ cmd_up() {
 # 同じフォルダに RC サーバーは 1 本しか立たないが、対話セッションなら up 済みの repo にも立つ。
 # hub はここに SendMessage で仕事を渡す
 cmd_new() {
-  [ $# -ge 1 ] || die "使い方: claude-rc new <repo|org/repo|path> [名前]"
-  local dir name w pane
-  dir=$(resolve "$1")
-  name=${2:-$(name_of "$dir")-$(date +%m%d-%H%M)}
+  local args=() prompt= dir name w pane cmd
+  # `--` の後ろは最初の依頼 (`-- -` で標準入力から)。SendMessage を使えない呼び手 (ssh・他のエージェント) 用
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --) shift; prompt=$*; break ;;
+      *) args+=("$1"); shift ;;
+    esac
+  done
+  [ "$prompt" = - ] && prompt=$(cat)
+  [ ${#args[@]} -ge 1 ] || die "使い方: claude-rc new <repo|org/repo|path> [名前] [-- <最初の依頼>]"
+  dir=$(resolve "${args[0]}")
+  name=${args[1]:-$(name_of "$dir")-$(date +%m%d-%H%M)}
   ensure_session
   running "$name" && die "$name は既にある"
   w="=$SESSION:=$name"
-  tmux new-window -d -t "=$SESSION:" -n "$name" -c "$dir" \
-    "$(printf '%q ' "$CLAUDE" --remote-control "$name" --permission-mode "$MODE")"
+  cmd=$(printf '%q ' "$CLAUDE" --remote-control "$name" --permission-mode "$MODE")
+  [ -n "$prompt" ] && cmd+=$(printf '%q' "$prompt")
+  tmux new-window -d -t "=$SESSION:" -n "$name" -c "$dir" "$cmd"
   answer_trust "$dir" "$name"
   for _ in $(seq 30); do
     running "$name" || die "$name: 起動直後に終わった"
