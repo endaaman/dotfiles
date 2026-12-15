@@ -3,6 +3,7 @@
 # 常駐しているディレクトリには、claude.ai/code やスマホのアプリから新しいセッションを何本でも立てられる。
 #
 #   claude-rc up <repo|org/repo|path>  起動して登録する (登録したものは boot でも立ち上がる)
+#   claude-rc new <repo|path> [名前]   1 本だけのセッションを立てる (終われば消える。hub が仕事を渡す先)
 #   claude-rc down <repo|path>         止めて登録を外す
 #   claude-rc ls                       登録と起動状態の一覧
 #   claude-rc boot                     hub と登録済みをまとめて起動 (claude-rc.service から)
@@ -33,6 +34,7 @@ HUB=$HOME/hub
 REG=${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/dirs
 MODE=${CLAUDE_RC_MODE:-bypassPermissions}
 SELF=$(realpath "$0")
+CLAUDE=$(command -v claude || echo "$HOME/.local/bin/claude")
 
 die() { echo "claude-rc: $*" >&2; exit 1; }
 
@@ -156,6 +158,21 @@ cmd_up() {
   start "$dir"
 }
 
+# 1 本だけのセッションを立てる (終われば window ごと消える。登録しない)。
+# hub がここに SendMessage で仕事を渡す
+cmd_new() {
+  [ $# -ge 1 ] || die "使い方: claude-rc new <repo|org/repo|path> [名前]"
+  local dir name
+  dir=$(resolve "$1")
+  name=${2:-$(name_of "$dir")-$(date +%m%d-%H%M)}
+  ensure_session
+  running "$name" && die "$name は既にある"
+  tmux new-window -d -t "=$SESSION:" -n "$name" -c "$dir" \
+    "$(printf '%q ' "$CLAUDE" remote-control --spawn session --name "$name" --permission-mode "$MODE"); echo '[claude-rc] 終了'; sleep 60"
+  echo "$name: 起動した ($dir)。ListAgents に $name-... で出る"
+  answer_trust "$dir" "$name"
+}
+
 cmd_down() {
   [ $# -ge 1 ] || die "使い方: claude-rc down <repo|path>"
   local dir name
@@ -171,12 +188,19 @@ cmd_down() {
 }
 
 cmd_ls() {
-  local dir name
+  local dir name known=" shell login "
   for dir in "$HUB" $( [ -f "$REG" ] && cat "$REG" ); do
     name=$(name_of "$dir")
+    known+="$name "
     if running "$name"; then st=up; else st=down; fi
     printf '%-5s %-20s %s\n' "$st" "$name" "$dir"
   done
+  # new で立てた 1 本だけのセッション
+  tmux list-windows -t "=$SESSION" -F '#W	#{pane_current_path}' 2>/dev/null |
+    while IFS=$'\t' read -r name dir; do
+      case $known in *" $name "*) continue ;; esac
+      printf '%-5s %-20s %s\n' once "$name" "$dir"
+    done
 }
 
 cmd_boot() {
@@ -232,7 +256,7 @@ cmd_login() {
 }
 
 case ${1:-} in
-  up|down|ls|boot|auth|login) c=$1; shift; "cmd_$c" "$@" ;;
+  up|new|down|ls|boot|auth|login) c=$1; shift; "cmd_$c" "$@" ;;
   _run) shift; _run "$@" ;;
   ''|-h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
   *) die "知らないサブコマンド: $1 (claude-rc --help)" ;;

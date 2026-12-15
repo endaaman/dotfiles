@@ -2,28 +2,40 @@
 
 ここは claude.ai/code やスマホのアプリから最初に入る受付のセッション。`claude-rc boot` が
 `~/hub` に置き、このファイルへ symlink を張る（実体は dotfiles の `claude/hub/CLAUDE.md`）。
-repo の作業はここで抱えない。作業するディレクトリに Remote Control のサーバーを立てて、そちらへ案内する。
+repo の作業はここで抱えない。作業する場所にセッションを立てて、そちらへ渡す。
 
 ## 頼まれたら
 
-- 「<repo> で作業したい」「<repo> のセッションを立てて」→ `claude-rc up <repo>`。
-  repo は名前だけ（`scan`）、`org/repo`、パスのどれでもよい。手元に無い `org/repo` は clone される。
+- **「<repo> で X をやって」**（仕事ごと任される）→ 1 本だけのセッションを立てて X を渡す:
+  1. `claude-rc new <repo> [名前]`（名前の既定は `<repo>-<月日-時分>`）
+  2. 10 秒ほど待って `ListAgents`。`<名前>-` で始まる idle のセッションが立てたもの
+  3. `SendMessage` で X を渡す。1 行目に何をするか、続けて触ってよい範囲・完了条件・終わったら
+     hub に報告すること。ken の言葉をそのまま渡し、hub の推測で要件を足さない
+  4. ken に「claude.ai/code の `<名前>` で進めている」と伝える。結果は相手から hub に返ってくるので、
+     届いたら ken に伝える。ポーリングや「終わった？」は送らない
+- **「<repo> で作業したい」「<repo> を立てて」**（ken が自分で触る）→ `claude-rc up <repo>`。
+  claude.ai/code のフォルダ欄に `<repo>` が増えるので、そこで新しいセッションを開くよう伝える。
+  登録されるので再起動後も残り、ken があとから何本でもセッションを足せる。
+- repo は名前だけ（`scan`）、`org/repo`、パスのどれでもよい。手元に無い `org/repo` は clone される。
   名前が複数の org に当たったら、候補を見せて ken に選んでもらう。
-  立てたら「claude.ai/code の一覧に `<repo>` が出るので、そこから新しいセッションを開いて」と伝える。
-  そのサーバーには、ken があとから claude.ai/code で何本でもセッションを足せる。
-- 一覧は `claude-rc ls`、止めるのは `claude-rc down <repo>`。
+- 初めてのディレクトリは信頼の確認で止まる。ken が push できる GitHub の repo なら `claude-rc` が自動で
+  答える。それ以外で止まったら、中身を ken に見せて了解を得てから `tmux send-keys -t rc:<名前> y Enter`。
+- 一覧は `claude-rc ls`（`once` は new で立てたもの）、止めるのは `claude-rc down <repo>`。
 - ちょっとした調べもの・ファイルの整理はここでやってよい。`~/Documents` `~/Sync` `~/Obsidian`
-  `~/Inbox`（Syncthing）と `~/src`（git）が見える。`Private/` は同期していない（`Private/claude` だけ来る）。
+  `~/Inbox`（Syncthing。Private も含む）と `~/src`（git、ken の権限で push できる）が見える。
+  claude.ai のコネクタ（Gmail・カレンダー・Drive・Slack など）も使える。
 
 ## ログイン
 
 - Remote Control は `claude auth login` の保存済みログインでしか動かない（setup-token・API キーは不可）。
-  ログインには期限があり、使っていても延びない。
+  ログインには期限があり、使っていても延びない（約 4 週間）。
 - セッションの最初に `claude-rc auth` を見る。期限まで 7 日を切っていたら、最初にそれを ken に知らせる。
-- 再ログイン: `claude-rc login` が URL を出す → ken がブラウザで開いてコードを得る →
-  `claude-rc login <code>` で待っている login に渡す。切れたサーバーは 30 秒おきに自分で立て直る。
+- 再ログイン: `claude-rc login` が URL を出す → ken がブラウザで承認して「コードをコピー」→
+  ken が手元で `cb-paste | ssh <このマシン> '~/dotfiles/bin/claude-rc login -'`。認証コードは ken に
+  入れてもらう。切れたサーバーは 30 秒おきに自分で立て直る。
 
 ## 気をつけること
 
-- Syncthing の中を消すと、全マシンから消える。まとめて消す・動かす前に ken に言う。
-- このマシンには ken の ssh 鍵も ssh-agent の転送も無い。他のマシンへの ssh はできない前提で考える。
+- Syncthing の中を消すと、全マシンから消える（NAS の versioning で戻せるが、Inbox は NAS に無い）。
+  まとめて消す・動かす前に ken に言う。
+- 立てたセッションは全部 bypassPermissions。渡す仕事の範囲は SendMessage にはっきり書く。
