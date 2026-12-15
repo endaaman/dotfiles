@@ -36,3 +36,8 @@ node = "24"
 # 上げるときは各 repo の package.json の "packageManager": "pnpm@12.x"（CI の pnpm/action-setup も
 # これを読む）と pnpm-workspace.yaml の allowBuilds をいっしょに見る。ここは指定が無いディレクトリでの落とし所。
 pnpm = "12"
+
+# Cloudflare の公式 CLI（cf、2026 年リリース。API 全体を叩ける。Wrangler とはログインが別）。
+# ログインは `cf auth login --no-browser`（URL とワンタイムコードを出すので別端末で承認する）。
+# major 固定は node / pnpm と同じ理由。
+"npm:cf" = "1"

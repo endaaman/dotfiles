@@ -147,3 +147,13 @@ ken は後から方向修正する。事前確認が要るのは、どちらに�
 - フロントのログは **loglevel**。`console.log` は見つけ次第置き換える。
 - **迷ったら同じ repo / 姉妹 repo の同種コードを読んで同じ構成にする。** 新しいファイルを
   作る前に、既存を直せないかを見る。
+
+## Cloudflare
+
+- Cloudflare の操作は **`cf` CLI**（mise で入る）を使う。ただしプロジェクトに Wrangler の設定
+  （`wrangler.toml` / `wrangler.jsonc`）があれば、そこは `wrangler` に従う。
+- 出力は stdout に JSON。jq に流すときに `2>&1` を付けない（ページ情報が stderr に出る）。
+  コマンドが分からなければ `cf cli search "<やりたいこと>"`。
+- 変更・削除はまず `--dry-run` で中身を確かめる。削除は `--force` が無いと止まるが、
+  付けるのは内容を確かめてから。
+- 未ログインなら `cf auth login --no-browser` を裏で動かし、出た URL とコードを ken に渡して承認してもらう。
