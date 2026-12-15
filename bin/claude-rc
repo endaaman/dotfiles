@@ -8,7 +8,7 @@
 #                                      それを最初のメッセージにする (`-- -` で標準入力)
 #   claude-rc down <repo|path|名前>    止めて登録を外す (new で立てたものは名前で止める)
 #   claude-rc ls                       登録と起動状態の一覧
-#   claude-rc boot                     hub と登録済みをまとめて起動 (claude-rc.service から)
+#   claude-rc boot                     hub・duet と登録済みをまとめて起動 (claude-rc.service から)
 #   claude-rc auth                     ログインの期限
 #   claude-rc login [code|-]           再ログイン。引数なしで URL を出す。ブラウザで得たコードを
 #                                      付けてもう一度呼ぶと、待っている login に渡す (`-` で標準入力)
