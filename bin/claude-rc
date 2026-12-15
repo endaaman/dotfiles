@@ -25,7 +25,6 @@
 #   それ以外は tmux で人が答える (「Enable Remote Control?」はマシンで最初の 1 回だけ)
 # - 登録: ~/.config/claude-rc/dirs (1 行 1 ディレクトリ)
 # - 新しいセッションの権限モード: CLAUDE_RC_MODE (既定 bypassPermissions)
-#   hub だけは CLAUDE_RC_HUB_MODE (既定 auto)。Duet からのメッセージ許可カードの「常に許可」が auto でしか効かないため
 # - setup-token の長期トークン (CLAUDE_CODE_OAUTH_TOKEN) や API キーでは Remote Control は
 #   使えない。`claude auth login` の保存済みログインが要る
 set -euo pipefail
@@ -38,7 +37,6 @@ SRC=$HOME/src
 HUB=$HOME/hub
 REG=${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/dirs
 MODE=${CLAUDE_RC_MODE:-bypassPermissions}
-HUB_MODE=${CLAUDE_RC_HUB_MODE:-auto}
 SELF=$(realpath "$0")
 CLAUDE=$(command -v claude || echo "$HOME/.local/bin/claude")
 
@@ -150,14 +148,13 @@ unregister() {
 
 # tmux の window の中で回る本体
 _run() {
-  local dir=$1 name mode=$MODE
+  local dir=$1 name
   name=$(name_of "$dir")
-  [ "$dir" = "$HUB" ] && mode=$HUB_MODE
   cd "$dir"
   while :; do
     # --spawn を渡さないと git repo では初回に same-dir / worktree を聞いてくる
     claude remote-control --name "$name" --remote-control-session-name-prefix "$name" \
-      --spawn same-dir --permission-mode "$mode" && status=0 || status=$?
+      --spawn same-dir --permission-mode "$MODE" && status=0 || status=$?
     echo "[claude-rc] $(date '+%F %T') 終了 (status $status)。30 秒後に立て直す"
     sleep 30
   done
