@@ -246,7 +246,7 @@ VSCODE_DIRS=(
 )
 
 SYNCTHING_DIRS=(
-  "$HOME/Obsidian"
+  "$HOME/Blog"
   "$HOME/Documents"
   "$HOME/Inbox"
   "$HOME/Sync"
