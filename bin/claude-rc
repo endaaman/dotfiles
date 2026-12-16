@@ -9,7 +9,8 @@
 #   claude-rc down <repo|path|名前>    止めて登録を外す (new で立てたものは名前で止める)
 #   claude-rc ls                       登録と起動状態の一覧。各ディレクトリの直近の会話の、ログ上の権限モードも出す
 #   claude-rc boot                     登録済みをまとめて起動 (claude-rc.service から)
-#   claude-rc serve                    hub の RC サーバーを立てて、落ちるまで待つ (claude-rc-hub.service から)
+#   claude-rc serve [hub|duet-relay]   hub の RC サーバー (既定) か、duet-relay の対話セッションを立てて、
+#                                      落ちるまで待つ (claude-rc-hub.service / claude-rc-duet-relay.service から)
 #   claude-rc auth                     ログインの期限
 #   claude-rc login [code|-]           再ログイン。引数なしで URL を出す。ブラウザで得たコードを
 #                                      付けてもう一度呼ぶと、待っている login に渡す (`-` で標準入力)
@@ -23,6 +24,10 @@
 #   受付の振る舞いは dotfiles の claude/hub/CLAUDE.md。hub だけは systemd の claude-rc-hub.service
 #   (Restart=always) が serve で立てる。window が消えると systemd が立て直す。enda-bot-mcp の
 #   hub_restart ツールはこのサービスを restart する (手元からは systemctl --user restart claude-rc-hub)
+# - duet-relay (~/duet-relay) は Duet を起こす中継の対話セッション。Duet が send_message で「見張って」と頼むと、
+#   duet-inbox-wait で受信箱を見張り、未読が来たらターンを閉じて Duet を起こす。振る舞いは dotfiles の
+#   claude/duet-relay/CLAUDE.md。systemd の claude-rc-duet-relay.service (Restart=always) が serve duet-relay で
+#   立てる。enda-bot-mcp の duet_relay_restart ツールはこのサービスを restart する
 # - repo 名は ~/src (ghq の並び: ~/src/<host>/<org>/<repo>) から探す。手元に無い org/repo は clone する
 # - 初めてのディレクトリでは信頼の確認で止まる。ken が push できる GitHub の repo なら y を返す。
 #   それ以外は tmux で人が答える (「Enable Remote Control?」はマシンで最初の 1 回だけ)
@@ -41,6 +46,7 @@ unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
 SESSION=rc
 SRC=$HOME/src
 HUB=$HOME/hub
+RELAY=$HOME/duet-relay
 REG=${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/dirs
 MODE=${CLAUDE_RC_MODE:-auto}
 if [ "${CLAUDE_RC_CHROME:-1}" = 0 ]; then CHROME=--no-chrome; else CHROME=--chrome; fi
@@ -76,7 +82,7 @@ resolve() {
 }
 
 name_of() {
-  case $1 in "$HUB") echo hub ;; *) basename "$1" ;; esac
+  case $1 in "$HUB") echo hub ;; "$RELAY") echo duet-relay ;; *) basename "$1" ;; esac
 }
 
 ensure_session() {
@@ -168,9 +174,22 @@ _run() {
   done
 }
 
-# claude-rc-hub.service の本体。hub の RC サーバーを tmux の window に立て、window が消えるまで待つ。
-# 消えたら失敗で終わり、systemd (Restart=always) が立て直す。stop は _stop hub (ExecStop)
+# claude-rc-hub.service / claude-rc-duet-relay.service の本体。hub の RC サーバーか duet-relay の対話セッションを
+# tmux の window に立て、window が消えるまで待つ。消えたら失敗で終わり、systemd (Restart=always) が立て直す。
+# stop は _stop <名前> (ExecStop)
 cmd_serve() {
+  local name=${1:-hub}
+  case $name in
+    hub) serve_hub ;;
+    duet-relay) serve_relay ;;
+    *) die "serve できるのは hub か duet-relay: $name" ;;
+  esac
+  while running "$name"; do sleep 5; done
+  echo "$name: window が消えた" >&2
+  exit 1
+}
+
+serve_hub() {
   # hub の CLAUDE.md は dotfiles が持つ
   mkdir -p "$HUB"
   ln -sfn "$HOME/dotfiles/claude/hub/CLAUDE.md" "$HUB/CLAUDE.md"
@@ -179,9 +198,32 @@ cmd_serve() {
     tmux new-window -d -t "=$SESSION:" -n hub -c "$HUB" "$SELF _run $(printf %q "$HUB") once"
     echo "hub: 起動した ($HUB, $MODE)"
   fi
-  while running hub; do sleep 5; done
-  echo "hub: window が消えた" >&2
-  exit 1
+}
+
+# duet-relay は RC サーバーではなく 1 本の対話セッション (Duet の send_message はセッションに届く)。Chrome は使わない
+serve_relay() {
+  local w="=$SESSION:=duet-relay" cmd screen
+  mkdir -p "$RELAY"
+  ln -sfn "$HOME/dotfiles/claude/duet-relay/CLAUDE.md" "$RELAY/CLAUDE.md"
+  ensure_session
+  running duet-relay && return
+  cmd=$(printf '%q ' "$CLAUDE" --remote-control duet-relay --permission-mode "$MODE" --no-chrome)
+  tmux new-window -d -t "=$SESSION:" -n duet-relay -c "$RELAY" "$cmd"
+  for _ in $(seq 60); do
+    running duet-relay || return
+    screen=$(tmux capture-pane -p -J -t "$w")
+    if grep -q 'remote-control is active' <<<"$screen"; then
+      echo "duet-relay: 起動した ($RELAY, $MODE)"
+      return
+    fi
+    # ~/duet-relay はここで作るフォルダ (中身は dotfiles の CLAUDE.md だけ) なので信頼してよい
+    if grep -q 'Yes, I trust this folder' <<<"$screen"; then
+      tmux send-keys -t "$w" Down Enter
+      echo "duet-relay: 自分で作ったフォルダなので信頼した"
+    fi
+    sleep 1
+  done
+  echo "duet-relay: 立ったが Remote Control が有効にならない" >&2
 }
 
 _stop() {
@@ -244,12 +286,13 @@ cmd_down() {
   [ $# -ge 1 ] || die "使い方: claude-rc down <repo|path|new の名前>"
   local dir name
   # new で立てた 1 本だけのセッションは window 名で指す
-  if [ "$1" != hub ] && running "$1" && ! grep -q "/$1\$" "$REG" 2>/dev/null; then
+  if [ "$1" != hub ] && [ "$1" != duet-relay ] && running "$1" && ! grep -q "/$1\$" "$REG" 2>/dev/null; then
     tmux kill-window -t "=$SESSION:=$1"
     echo "$1: 止めた"
     return
   fi
   [ "$1" != hub ] || die "hub は systemd が持つ: systemctl --user stop claude-rc-hub"
+  [ "$1" != duet-relay ] || die "duet-relay は systemd が持つ: systemctl --user stop claude-rc-duet-relay"
   dir=$(resolve "$1")
   name=$(name_of "$dir")
   unregister "$dir"
@@ -275,7 +318,7 @@ mode_of() {
 cmd_ls() {
   local dir name known=" shell login "
   printf '%-5s %-20s %-30s %s\n' STATE NAME 'MODE (latest conversation)' DIR
-  for dir in "$HUB" $( [ -f "$REG" ] && cat "$REG" ); do
+  for dir in "$HUB" "$RELAY" $( [ -f "$REG" ] && cat "$REG" ); do
     name=$(name_of "$dir")
     known+="$name "
     if running "$name"; then st=up; else st=down; fi
