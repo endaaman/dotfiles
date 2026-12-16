@@ -619,7 +619,7 @@ def emit_events(run):
         return
     now = dt.datetime.fromtimestamp(run.now).astimezone()
     eid = f'{now:%Y%m%d-%H%M%S}-{os.urandom(2).hex()}'
-    text = f'syncthing-merge: 未解決の衝突 {len(run.events)} 件（{now:%Y-%m-%d %H:%M}、event {eid}）。詳細は enda-bot の duet に'
+    text = f'syncthing-merge: 未解決の衝突 {len(run.events)} 件（{now:%Y-%m-%d %H:%M}、event {eid}）。詳細は enda-bot の hub に'
     ok, why = notify(text)
     if ok:
         run.say(f'notify event {eid}: {len(run.events)} 件を知らせた')

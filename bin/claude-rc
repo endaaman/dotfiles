@@ -8,7 +8,8 @@
 #                                      それを最初のメッセージにする (`-- -` で標準入力)
 #   claude-rc down <repo|path|名前>    止めて登録を外す (new で立てたものは名前で止める)
 #   claude-rc ls                       登録と起動状態の一覧。各ディレクトリの直近の会話の、ログ上の権限モードも出す
-#   claude-rc boot                     hub・duet と登録済みをまとめて起動 (claude-rc.service から)
+#   claude-rc boot                     登録済みをまとめて起動 (claude-rc.service から)
+#   claude-rc serve                    hub の RC サーバーを立てて、落ちるまで待つ (claude-rc-hub.service から)
 #   claude-rc auth                     ログインの期限
 #   claude-rc login [code|-]           再ログイン。引数なしで URL を出す。ブラウザで得たコードを
 #                                      付けてもう一度呼ぶと、待っている login に渡す (`-` で標準入力)
@@ -18,15 +19,16 @@
 # - tmux session `rc` の window 1 つが RC サーバー 1 つ (window 名 = repo 名)。ログは
 #   `tmux attach -t rc` で見る。サーバーが落ちたら (回線断が 10 分続くと自分から終了する)
 #   30 秒後に立て直す。同じディレクトリで立て直すと、直前のセッションにつながり直る
-# - hub (~/hub) は受付用。ここから「scan で立てて」と頼むと claude-rc up する。
-#   受付の振る舞いは dotfiles の claude/hub/CLAUDE.md
-# - duet (~/duet) は Claude Duet 専用の受付。CLAUDE_RC_DUET_MODE (既定 auto) で起動する。
-#   Duet の「メッセージを常に許可」は受け手が auto のときだけ押せるため。振る舞いは claude/duet/CLAUDE.md
+# - hub (~/hub) は受付用で、Claude Duet の受け口も兼ねる。ここから「scan で立てて」と頼むと claude-rc up する。
+#   受付の振る舞いは dotfiles の claude/hub/CLAUDE.md。hub だけは systemd の claude-rc-hub.service
+#   (Restart=always) が serve で立てる。window が消えると systemd が立て直す。enda-bot-mcp の
+#   hub_restart ツールはこのサービスを restart する (手元からは systemctl --user restart claude-rc-hub)
 # - repo 名は ~/src (ghq の並び: ~/src/<host>/<org>/<repo>) から探す。手元に無い org/repo は clone する
 # - 初めてのディレクトリでは信頼の確認で止まる。ken が push できる GitHub の repo なら y を返す。
 #   それ以外は tmux で人が答える (「Enable Remote Control?」はマシンで最初の 1 回だけ)
 # - 登録: ~/.config/claude-rc/dirs (1 行 1 ディレクトリ)
-# - 新しいセッションの権限モード: CLAUDE_RC_MODE (既定 bypassPermissions)
+# - 新しいセッションの権限モード: CLAUDE_RC_MODE (既定 auto)。Duet の「メッセージを常に許可」は
+#   受け手が auto のときだけ押せる
 # - setup-token の長期トークン (CLAUDE_CODE_OAUTH_TOKEN) や API キーでは Remote Control は
 #   使えない。`claude auth login` の保存済みログインが要る
 set -euo pipefail
@@ -37,10 +39,8 @@ unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
 SESSION=rc
 SRC=$HOME/src
 HUB=$HOME/hub
-DUET=$HOME/duet
 REG=${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/dirs
-MODE=${CLAUDE_RC_MODE:-bypassPermissions}
-DUET_MODE=${CLAUDE_RC_DUET_MODE:-auto}
+MODE=${CLAUDE_RC_MODE:-auto}
 SELF=$(realpath "$0")
 CLAUDE=$(command -v claude || echo "$HOME/.local/bin/claude")
 
@@ -73,7 +73,7 @@ resolve() {
 }
 
 name_of() {
-  case $1 in "$HUB") echo hub ;; "$DUET") echo duet ;; *) basename "$1" ;; esac
+  case $1 in "$HUB") echo hub ;; *) basename "$1" ;; esac
 }
 
 ensure_session() {
@@ -150,19 +150,40 @@ unregister() {
   mv "$tmp" "$REG"
 }
 
-# tmux の window の中で回る本体
+# tmux の window の中で回る本体。2 つ目の引数が once なら立て直さずに終わる (serve 用。立て直しは systemd)
 _run() {
-  local dir=$1 name mode=$MODE
+  local dir=$1 once=${2:-} name
   name=$(name_of "$dir")
-  [ "$dir" = "$DUET" ] && mode=$DUET_MODE
   cd "$dir"
   while :; do
     # --spawn を渡さないと git repo では初回に same-dir / worktree を聞いてくる
     claude remote-control --name "$name" --remote-control-session-name-prefix "$name" \
-      --spawn same-dir --permission-mode "$mode" && status=0 || status=$?
+      --spawn same-dir --permission-mode "$MODE" && status=0 || status=$?
+    [ -n "$once" ] && exit "$status"
     echo "[claude-rc] $(date '+%F %T') 終了 (status $status)。30 秒後に立て直す"
     sleep 30
   done
+}
+
+# claude-rc-hub.service の本体。hub の RC サーバーを tmux の window に立て、window が消えるまで待つ。
+# 消えたら失敗で終わり、systemd (Restart=always) が立て直す。stop は _stop hub (ExecStop)
+cmd_serve() {
+  # hub の CLAUDE.md は dotfiles が持つ
+  mkdir -p "$HUB"
+  ln -sfn "$HOME/dotfiles/claude/hub/CLAUDE.md" "$HUB/CLAUDE.md"
+  ensure_session
+  if ! running hub; then
+    tmux new-window -d -t "=$SESSION:" -n hub -c "$HUB" "$SELF _run $(printf %q "$HUB") once"
+    echo "hub: 起動した ($HUB, $MODE)"
+  fi
+  while running hub; do sleep 5; done
+  echo "hub: window が消えた" >&2
+  exit 1
+}
+
+_stop() {
+  running "$1" && tmux kill-window -t "=$SESSION:=$1"
+  return 0
 }
 
 cmd_up() {
@@ -215,11 +236,12 @@ cmd_down() {
   [ $# -ge 1 ] || die "使い方: claude-rc down <repo|path|new の名前>"
   local dir name
   # new で立てた 1 本だけのセッションは window 名で指す
-  if [ "$1" != hub ] && [ "$1" != duet ] && running "$1" && ! grep -q "/$1\$" "$REG" 2>/dev/null; then
+  if [ "$1" != hub ] && running "$1" && ! grep -q "/$1\$" "$REG" 2>/dev/null; then
     tmux kill-window -t "=$SESSION:=$1"
     echo "$1: 止めた"
     return
   fi
+  [ "$1" != hub ] || die "hub は systemd が持つ: systemctl --user stop claude-rc-hub"
   dir=$(resolve "$1")
   name=$(name_of "$dir")
   unregister "$dir"
@@ -245,7 +267,7 @@ mode_of() {
 cmd_ls() {
   local dir name known=" shell login "
   printf '%-5s %-20s %-30s %s\n' STATE NAME 'MODE (latest conversation)' DIR
-  for dir in "$HUB" "$DUET" $( [ -f "$REG" ] && cat "$REG" ); do
+  for dir in "$HUB" $( [ -f "$REG" ] && cat "$REG" ); do
     name=$(name_of "$dir")
     known+="$name "
     if running "$name"; then st=up; else st=down; fi
@@ -261,15 +283,7 @@ cmd_ls() {
 
 cmd_boot() {
   local dir
-  # hub の CLAUDE.md は dotfiles が持つ
-  mkdir -p "$HUB"
-  ln -sfn "$HOME/dotfiles/claude/hub/CLAUDE.md" "$HUB/CLAUDE.md"
-  start "$HUB"
-  # duet の CLAUDE.md は dotfiles、権限設定は hub と同じものを使う
-  mkdir -p "$DUET/.claude"
-  ln -sfn "$HOME/dotfiles/claude/duet/CLAUDE.md" "$DUET/CLAUDE.md"
-  ln -sfn "$HUB/.claude/settings.json" "$DUET/.claude/settings.json"
-  start "$DUET"
+  # hub は claude-rc-hub.service が立てる
   [ -f "$REG" ] || return 0
   while read -r dir; do
     [ -n "$dir" ] || continue
@@ -340,8 +354,9 @@ cmd_relogin() {
 }
 
 case ${1:-} in
-  up|new|down|ls|boot|auth|login|relogin) c=$1; shift; "cmd_$c" "$@" ;;
+  up|new|down|ls|boot|serve|auth|login|relogin) c=$1; shift; "cmd_$c" "$@" ;;
   _run) shift; _run "$@" ;;
+  _stop) shift; _stop "$@" ;;
   ''|-h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
   *) die "知らないサブコマンド: $1 (claude-rc --help)" ;;
 esac

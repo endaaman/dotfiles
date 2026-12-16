@@ -72,9 +72,10 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
 - **権限モードは会話ログで確かめる。** 起動フラグ（`--permission-mode`・`ps`）は新しく立てる会話にしか効かず、
   開き直した会話は元のモードで戻る。実際のモードは `~/.claude/projects/<dir>/<session>.jsonl` の直近の
   `"permissionMode"`。enda-bot の常駐分は `claude-rc ls` の MODE 欄で見られる。
-- **Duet の受け口は enda-bot の duet（`~/duet`、auto）。** Duet の「メッセージを常に許可」は受け手が auto のときだけ効く。
-  hub は ken が直接使うので bypassPermissions のままにし、Duet の受け口にしない。
-- **受け口・宛先・権限モードを変えたら、関係するメモとルールを同じ作業で直す**（hub・duet の CLAUDE.md、
+- **Duet の受け口は enda-bot の hub（`~/hub`、auto）。** enda-bot で常駐するのは hub だけで、`claude-rc` が立てるセッションは
+  全部 auto。Duet の「メッセージを常に許可」は受け手が auto のときだけ効く。hub は systemd の `claude-rc-hub.service`
+  （Restart=always）が持ち、落ちたら enda-bot-mcp の `hub_restart` ツールで claude.ai から起こし直せる。
+- **受け口・宛先・権限モードを変えたら、関係するメモとルールを同じ作業で直す**（hub の CLAUDE.md、
   dotfiles の `claude/`、各 memory、Duet 側のメモ）。片方だけ直すと、古い宛先に送られ続ける。
 - **他 repo に手が及ぶときは、その repo のセッションに先に一声かける**（ken 指示 2026-09-26）。
   対象: 相手 repo のファイルを編集する / 相手 repo の dev サーバーを再起動する / 共有資源

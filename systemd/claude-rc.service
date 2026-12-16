@@ -1,5 +1,5 @@
 [Unit]
-Description=Claude Code Remote Control servers in tmux (claude-rc)
+Description=Claude Code Remote Control servers for registered dirs in tmux (claude-rc boot; hub is claude-rc-hub.service)
 
 [Service]
 Type=oneshot
