@@ -29,6 +29,7 @@
 # - 登録: ~/.config/claude-rc/dirs (1 行 1 ディレクトリ)
 # - 新しいセッションの権限モード: CLAUDE_RC_MODE (既定 auto)。Duet の「メッセージを常に許可」は
 #   受け手が auto のときだけ押せる
+# - Claude in Chrome: 既定で --chrome を付けて立てる (ken の手元の Chrome を使える)。CLAUDE_RC_CHROME=0 で --no-chrome
 # - setup-token の長期トークン (CLAUDE_CODE_OAUTH_TOKEN) や API キーでは Remote Control は
 #   使えない。`claude auth login` の保存済みログインが要る
 set -euo pipefail
@@ -41,6 +42,7 @@ SRC=$HOME/src
 HUB=$HOME/hub
 REG=${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/dirs
 MODE=${CLAUDE_RC_MODE:-auto}
+if [ "${CLAUDE_RC_CHROME:-1}" = 0 ]; then CHROME=--no-chrome; else CHROME=--chrome; fi
 SELF=$(realpath "$0")
 CLAUDE=$(command -v claude || echo "$HOME/.local/bin/claude")
 
@@ -158,7 +160,7 @@ _run() {
   while :; do
     # --spawn を渡さないと git repo では初回に same-dir / worktree を聞いてくる
     claude remote-control --name "$name" --remote-control-session-name-prefix "$name" \
-      --spawn same-dir --permission-mode "$MODE" && status=0 || status=$?
+      --spawn same-dir --permission-mode "$MODE" "$CHROME" && status=0 || status=$?
     [ -n "$once" ] && exit "$status"
     echo "[claude-rc] $(date '+%F %T') 終了 (status $status)。30 秒後に立て直す"
     sleep 30
@@ -213,7 +215,7 @@ cmd_new() {
   ensure_session
   running "$name" && die "$name は既にある"
   w="=$SESSION:=$name"
-  cmd=$(printf '%q ' "$CLAUDE" --remote-control "$name" --permission-mode "$MODE")
+  cmd=$(printf '%q ' "$CLAUDE" --remote-control "$name" --permission-mode "$MODE" "$CHROME")
   [ -n "$prompt" ] && cmd+=$(printf '%q' "$prompt")
   tmux new-window -d -t "=$SESSION:" -n "$name" -c "$dir" "$cmd"
   answer_trust "$dir" "$name"
