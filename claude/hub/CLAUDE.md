@@ -33,7 +33,7 @@ repo の作業はここで抱えない。作業する場所にセッションを
 
 ## ブラウザ
 
-どの Chrome を使うかは `~/.claude/CLAUDE.md` の「ブラウザ操作」に従う（最初に ken にスマホか PC かを聞く）。
+どの Chrome を使うかは `~/.claude/CLAUDE.md` の「ブラウザ操作」に従う。
 そこで enda-bot の共有 Chrome を使うと決まったら、以下のとおり。このマシンには画面が無いので、
 `claude-browser.service`（実体は dotfiles の `bin/claude-browser`）が仮想画面の上で Chrome を常駐させている。
 ログインはプロファイルに残る。
