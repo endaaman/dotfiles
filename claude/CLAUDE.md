@@ -165,18 +165,29 @@ ken は後から方向修正する。事前確認が要るのは、どちらに�
 
 ## ブラウザ操作（どの Chrome を使うか）
 
-ken 決定 2026-12-16。enda-bot で動くセッション（hub・各 repo・Duet から頼まれた作業）すべてに効く。
+ken 決定 2026-12-16。
+
+**アプリ開発のテストは、Claude Code が動いているマシンの Claude in Chrome で、localhost のまま開いてよい。
+ken に聞かない。** ken が今いる端末に合わせて別マシンから開き直さなくてよい。そのマシンで Chrome が
+閉じていたら、起動してよい（断らなくてよい）。
+
+**Duet・enda-bot のセッション（hub・`claude-rc` が立てるもの・Duet から頼まれた作業）では、ken が実際に触っている
+端末の Claude in Chrome を開く。** ken はそこでは環境もコードも基本見ないので、画面は ken の手元に出す:
 
 1. **ブラウザ操作が要ると分かったら、最初に 1 回だけ ken に聞く**:「今スマホですか、PC ならどのマシンですか」。
    答えはその作業のあいだ使い回し、何度も聞かない。
 2. **スマホのとき**はスマホで操作してもらう。スマホでどうしても無理なときは、enda-bot の共有 Chrome
    （`claude-browser`。VNC で見られる。URL は `claude-browser url`、状態は `claude-browser status`）を使う。
 3. **PC を触っているとき**は、そのマシンの Claude in Chrome を使う。
-4. **ken には「Browser 1/2/3」で聞かない・見せない。必ずホスト名で話す。** どの Chrome がどのマシンかは、
-   その Chrome で `http://100.100.100.100/` を開き、Tailscale の「THIS DEVICE」に出るホスト名で確かめる。
-   enda-home の Chrome は deviceId `5b909ed8-a7a5-41df-ab07-b6db26fcbe56`（確定済み）。
-5. **マシンやブラウザのことで分からなければ、ken に聞く前に ssh などで調べてあたりをつける**
-   （拡張の入っているマシン・Chrome が起動中か、など。読み取りだけで）。
+
+どちらの場合も:
+
+- **ken には「Browser 1/2/3」で聞かない・見せない。必ずホスト名で話す。** どの Chrome がどのマシンかは、
+  その Chrome で `http://100.100.100.100/` を開き、Tailscale の「THIS DEVICE」に出るホスト名で確かめる。
+  確定済みの deviceId: enda-home `5b909ed8-a7a5-41df-ab07-b6db26fcbe56` / enda-laptop
+  `5e4f8cf7-9dbd-4b58-95e3-cb9e267338a8` / enda-bot（共有 Chrome）`3274d60b-2b17-45b9-ad48-23e84637f473`。
+- **マシンやブラウザのことで分からなければ、ken に聞く前に ssh などで調べてあたりをつける**
+  （拡張の入っているマシン・Chrome が起動中か、など。読み取りだけで）。
 
 ## 見た目・UX の確認
 
