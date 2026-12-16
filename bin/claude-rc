@@ -29,7 +29,8 @@
 # - 登録: ~/.config/claude-rc/dirs (1 行 1 ディレクトリ)
 # - 新しいセッションの権限モード: CLAUDE_RC_MODE (既定 auto)。Duet の「メッセージを常に許可」は
 #   受け手が auto のときだけ押せる
-# - Claude in Chrome: 既定で --chrome を付けて立てる (ken の手元の Chrome を使える)。CLAUDE_RC_CHROME=0 で --no-chrome
+# - Claude in Chrome: 既定で --chrome を付けて立てる (ken の手元の Chrome を使える)。CLAUDE_RC_CHROME=0 で --no-chrome。
+#   new で起動直後に出る Claude in Chrome の案内は Enter で閉じる
 # - setup-token の長期トークン (CLAUDE_CODE_OAUTH_TOKEN) や API キーでは Remote Control は
 #   使えない。`claude auth login` の保存済みログインが要る
 set -euo pipefail
@@ -200,7 +201,7 @@ cmd_up() {
 # 同じフォルダに RC サーバーは 1 本しか立たないが、対話セッションなら up 済みの repo にも立つ。
 # hub はここに SendMessage で仕事を渡す
 cmd_new() {
-  local args=() prompt= dir name w pane cmd
+  local args=() prompt= dir name w pane cmd screen
   # `--` の後ろは最初の依頼 (`-- -` で標準入力から)。SendMessage を使えない呼び手 (ssh・他のエージェント) 用
   while [ $# -gt 0 ]; do
     case $1 in
@@ -221,7 +222,12 @@ cmd_new() {
   answer_trust "$dir" "$name"
   for _ in $(seq 30); do
     running "$name" || die "$name: 起動直後に終わった"
-    tmux capture-pane -p -J -t "$w" | grep -q 'remote-control is active' && break
+    screen=$(tmux capture-pane -p -J -t "$w")
+    grep -q 'remote-control is active' <<<"$screen" && break
+    # --chrome で立てると、Claude in Chrome の案内 (enter to continue · esc to close) で止まることがある
+    if grep -q 'Claude in Chrome' <<<"$screen" && grep -q 'enter to continue' <<<"$screen"; then
+      tmux send-keys -t "$w" Enter
+    fi
     sleep 1
   done
   pane=$(tmux display-message -p -t "$w" '#{session_name}:#{window_id}.#{pane_id}')

@@ -6,3 +6,7 @@ Type=oneshot
 ExecStart=%h/dotfiles/bin/syncthing-merge run
 Nice=10
 IOSchedulingClass=idle
+# ~/Documents は NAS の NFS (hard) なので、NAS が見えないと walk が止まったまま返らない。
+# 普段は 2 秒で終わる。次の起動 (1 分おき) までに打ち切り、TERM で抜けなければ KILL する
+TimeoutStartSec=50s
+TimeoutStopSec=5s
