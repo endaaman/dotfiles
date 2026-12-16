@@ -7,3 +7,5 @@ RequiresMountsFor=%h/Sync
 [Service]
 Type=oneshot
 ExecStart=%h/dotfiles/bin/inbox-rollover
+# 失敗したら Duet に知らせる (移せなかったものは ~/Inbox に残っている)
+ExecStopPost=/bin/sh -c '[ "$SERVICE_RESULT" = success ] || %h/dotfiles/bin/duet-notify --from inbox-rollover@enda-bot "月替わりの Inbox の移動に失敗した（$SERVICE_RESULT）。journalctl --user -u inbox-rollover を見て。移せなかったものは ~/Inbox に残っている"'
