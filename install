@@ -361,6 +361,14 @@ fi
 
 link "$CLAUDE_MAPPING" "$HOME/.claude/project-mapping.md"
 
+# ~/Downloads は Syncthing の inbox フォルダ (~/Sync/Inbox) を指す。inbox を同期していない PC では張らない。
+# 実体のディレクトリの Downloads (enda-bot の共有 Chrome の保存先など) は link が触らない
+if [ -d "$HOME/Sync/Inbox" ]; then
+  link "$HOME/Sync/Inbox" "$HOME/Downloads"
+else
+  emit skip "$HOME/Downloads" "~/Sync/Inbox が無い (この PC は Syncthing の inbox を同期していない)"
+fi
+
 merge_json "$HOME/.claude/settings.json" "$DOTFILES/claude/settings.json"
 
 if $gui; then

@@ -1,0 +1,9 @@
+[Unit]
+Description=Move ~/Inbox (NAS: Sync/Inbox) into ~/Sync/tmp/<previous month>
+# NAS の上の Inbox を動かすのは enda-bot だけ (PC の ~/Sync/Inbox は Syncthing の複製なので、PC で動かすと二重になる)
+ConditionHost=enda-bot
+RequiresMountsFor=%h/Sync
+
+[Service]
+Type=oneshot
+ExecStart=%h/dotfiles/bin/inbox-rollover

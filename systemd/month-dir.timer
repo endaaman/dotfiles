@@ -1,9 +1,0 @@
-[Unit]
-Description=Create current month dir on ~/tmp
-
-[Timer]
-Persistent=true
-OnUnitActiveSec=1d
-
-[Install]
-WantedBy=timers.target

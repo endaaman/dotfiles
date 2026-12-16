@@ -1,0 +1,10 @@
+[Unit]
+Description=Roll ~/Inbox over to ~/Sync/tmp/<previous month> on the 1st of each month
+ConditionHost=enda-bot
+
+[Timer]
+OnCalendar=*-*-01 00:00:00 Asia/Tokyo
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -231,7 +231,8 @@ export SYSTEMD_LESS=FRXMK
 export NO_AT_BRIDGE=1
 
 export C=$(date '+%Y%m')
-export CD=~/tmp/$C
+# 月中のファイルの置き場。各 PC の ~/Downloads もここを指す（月替わりに enda-bot の inbox-rollover が tmp/<前月> へ移す）
+export CD=~/Sync/Inbox
 if [ -n "$TYM_ID" ] && command -v xdotool &> /dev/null; then
   export WINDOWID=$(xdotool getwindowfocus)
 fi
@@ -401,11 +402,6 @@ function remove-empty-dirs() {
   fi
 }
 
-function mkdir-current() {
-  remove-empty-dirs -s ~/tmp
-  mkdir -p $CD
-  ln -fsn "$(basename $CD)" ~/tmp/current
-}
 
 
 function chpwd() {
@@ -470,7 +466,6 @@ function trash-takeback() {
 ###* Widget
 
 function goto-current() {
-  mkdir-current
   cd $CD
   zle accept-line
 }
@@ -774,8 +769,6 @@ if command -v colordiff >/dev/null 2>&1; then
 fi
 
 ###* operations
-
-({mkdir-current}&) >/dev/null
 
 [ -e ~/.powered_cd.log ] || touch ~/.powered_cd.log
 
