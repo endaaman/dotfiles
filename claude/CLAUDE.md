@@ -120,6 +120,8 @@ ken は後から方向修正する。事前確認が要るのは、どちらに�
   `git commit -a` は禁止**（他エージェント・ken の書きかけを巻き込む）。push 前に
   `git pull --rebase`、弾かれたら再試行。
 - **commit / push を自動でやってよいかはプロジェクトごと**（各 repo の CLAUDE.md に従う）。
+  **dotfiles（`endaaman/dotfiles`）は直したら commit して push まで済ませる**（ken「dotfilesは最新を維持したい」
+  2026-12-16。ほかのマシンが pull して使う）。公開 repo なので、鍵・取引先名・閉域の構成は書かない。
 - **バージョンを上げない。** `Bump version` のコミット・`version` の書き換え・CHANGELOG の
   バージョン見出し・tag は、ken が明示的に頼んだときだけ。repo の CLAUDE.md にバージョニングの
   書式が書いてあっても、それは「上げるときの書式」であって上げる指示ではない。サブエージェントに
