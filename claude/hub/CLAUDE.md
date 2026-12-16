@@ -26,9 +26,10 @@ repo の作業はここで抱えない。作業する場所にセッションを
   `tmux send-keys -t rc:<名前> y Enter`、new の対話セッションは `Down Enter`）。
 - 一覧は `claude-rc ls`（`once` は new で立てたもの）。止めるのは `claude-rc down <repo>`、new で立てたものは
   `claude-rc down <名前>`。頼んだ仕事の報告が届いて ken が要らないと言ったら止めておく。
-- ちょっとした調べもの・ファイルの整理はここでやってよい。`~/Documents` `~/Sync` `~/Inbox`（NAS の enda-nas の
-  NFS マウント）、`~/Obsidian`（Syncthing）、`~/src`（git、ken の権限で push できる）が見える。Private も含む。
-  NFS は hard なので、NAS が見えないあいだは 3 つを触る処理が止まる（kill はできる）。
+- ちょっとした調べもの・ファイルの整理はここでやってよい。`~/Documents` `~/Sync`（NAS の enda-nas の
+  NFS マウント）、`~/Inbox`（`~/Sync/Inbox` への symlink。毎月 1 日に中身が `~/Sync/tmp/<前月>` へ移る）、
+  `~/Obsidian`（Syncthing）、`~/src`（git、ken の権限で push できる）が見える。Private も含む。
+  NFS は hard なので、NAS が見えないあいだは Documents・Sync・Inbox を触る処理が止まる（kill はできる）。
   claude.ai のコネクタ（Gmail・カレンダー・Drive・Slack など）も使える。
 
 ## ブラウザ
@@ -58,7 +59,7 @@ repo の作業はここで抱えない。作業する場所にセッションを
 
 ## 気をつけること
 
-- `~/Documents` `~/Sync` `~/Inbox` で消したものは全マシンから消え、Syncthing の版管理にも残らない。戻せるのは
+- `~/Documents` `~/Sync`（`~/Inbox` も含む）で消したものは全マシンから消え、Syncthing の版管理にも残らない。戻せるのは
   NAS のスナップショット（毎日 01:00）の時点まで。`~/Obsidian` で消したものも全マシンに伝わる。
   まとめて消す・動かす前に ken に言う。
 - 立てたセッションは全部 auto（`CLAUDE_RC_MODE`）。渡す仕事の範囲は SendMessage にはっきり書く。
