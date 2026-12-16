@@ -67,8 +67,11 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
 - **他セッションへの連絡は `SendMessage`**。tmux にキーは送らない（実行中の画面を踏み潰す）。
   `@path` は相手側で何も添付されないので本文を書く。permission mode が違う session への
   メッセージは相手側で承認待ちになる。
-- **Duet に知らせるときは `duet-notify "本文"`**（enda-bot の Discord webhook 経由で Duet の
-  メインチャンネルへ届く。2000 字で切られる）。
+- **Duet（ken）に伝えたいこと・報告・質問は `duet-notify "本文"` で送る。** enda-bot の受信箱
+  （`~/.local/share/enda-bot-mcp/duet-inbox.jsonl`）に入り、Duet が enda-bot-mcp の `duet_inbox_read` で
+  定期的に読みに来る（Discord のメインチャンネルにも投稿される。そちらは 2000 字で切られる）。返事は Duet から
+  send_message で来る。**「Duet へ連絡する方法が無い」とは言わない** —— 必ずこの手段がある。送るのは結果・
+  詰まった理由・ken の判断が要る点だけ、短く。`--from <名前>` で送り元を名乗れる（既定は作業ディレクトリ名@ホスト）。
 - **権限モードは会話ログで確かめる。** 起動フラグ（`--permission-mode`・`ps`）は新しく立てる会話にしか効かず、
   開き直した会話は元のモードで戻る。実際のモードは `~/.claude/projects/<dir>/<session>.jsonl` の直近の
   `"permissionMode"`。enda-bot の常駐分は `claude-rc ls` の MODE 欄で見られる。
