@@ -186,8 +186,9 @@ ken に聞かない。** ken が今いる端末に合わせて別マシンから
 
 - **ken には「Browser 1/2/3」で聞かない・見せない。必ずホスト名で話す。** どの Chrome がどのマシンかは、
   その Chrome で `http://100.100.100.100/` を開き、Tailscale の「THIS DEVICE」に出るホスト名で確かめる。
-  確定済みの deviceId: enda-home `5b909ed8-a7a5-41df-ab07-b6db26fcbe56` / enda-laptop
-  `5e4f8cf7-9dbd-4b58-95e3-cb9e267338a8` / enda-bot（共有 Chrome）`3274d60b-2b17-45b9-ad48-23e84637f473`。
+  確定済みの deviceId: enda-home `5b909ed8-a7a5-41df-ab07-b6db26fcbe56` / enda-personal
+  `75a8961a-43c8-45ba-93f4-bb9f1bd9cc89` / enda-laptop `5e4f8cf7-9dbd-4b58-95e3-cb9e267338a8` /
+  enda-bot（共有 Chrome）`3274d60b-2b17-45b9-ad48-23e84637f473`。
 - **マシンやブラウザのことで分からなければ、ken に聞く前に ssh などで調べてあたりをつける**
   （拡張の入っているマシン・Chrome が起動中か、など。読み取りだけで）。
 
