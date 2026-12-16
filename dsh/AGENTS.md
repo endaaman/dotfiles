@@ -8,8 +8,8 @@
 
 ## 見えるもの
 
-- `~/Documents` `~/Sync` `~/Inbox` は NAS（enda-nas）の NFS マウント、`~/Obsidian` は Syncthing。どれも全マシンと
-  共有している。Private も含む。NFS は hard なので、NAS が見えないあいだは 3 つを触る処理が止まる（kill はできる）
+- `~/Documents` `~/Inbox` は NAS（enda-nas）の NFS マウント、`~/Sync` `~/Obsidian` は Syncthing。どれも全マシンと
+  共有している。Private も含む。NFS は hard なので、NAS が見えないあいだは 2 つを触る処理が止まる（kill はできる）
 - `~/src` は git の repo（`~/src/github.com/<org>/<repo>`）。gh は ken のアカウントで push までできる
 - `~/dsh` はここの作業場所。Claude からの報告は `~/dsh/reports/` に届く
 - `~/hub` は Claude Code の受付（Remote Control の hub）。中身を書き換えない
@@ -36,7 +36,7 @@ ken が自分で repo を触りたいときは `claude-rc up <repo>`（claude.ai
 
 ## 決まり
 
-- `~/Documents` `~/Sync` `~/Inbox` `~/Obsidian` で消す・動かすと全マシンに伝わる。NFS の 3 つは Syncthing の版管理に
+- `~/Documents` `~/Sync` `~/Inbox` `~/Obsidian` で消す・動かすと全マシンに伝わる。NFS の 2 つは Syncthing の版管理に
   残らず、戻せるのは NAS のスナップショット（毎日 01:00）の時点まで。まとめて消す・動かす前に ken に言う
 - 認証コード・トークン・API キー・パスワードを自分で入力しない。必要なら ken に入れてもらう
 - メール・Slack・公開の場への送信、git の push は ken が頼んだときだけ。force push など履歴の書き換えはしない
