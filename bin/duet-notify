@@ -1,5 +1,5 @@
 #!/bin/bash
-# Duet (ken) への知らせを、enda-bot の duet-notify に渡す (受信箱も Discord の webhook も enda-bot にだけある)。
+# Duet (ken) への知らせを、enda-bot の duet-notify に渡す (受信箱は enda-bot にだけある)。
 # 使い方は bot 側と同じ: duet-notify "本文" / echo 本文 | duet-notify / --from <名前> / --check
 #
 # - enda-bot の上では ~/.local/bin/duet-notify (enda-bot repo の本体) をそのまま呼ぶ

@@ -21,7 +21,7 @@
   両方の行を残して書き戻し、それ以外は conflict コピーを残して手で直してもらう
 イベント: 残した衝突 (left) が新しく出たか、その conflict コピーが変わったときだけ、1 件 1 行の JSON を
   $SYNCTHING_MERGE_EVENTS (既定 config と同じディレクトリの events.jsonl) に追記し、run ごとに 1 回
-  duet-notify (同じディレクトリ。Duet の Discord webhook) で知らせる。記録するのは時刻・イベント ID・
+  duet-notify (同じディレクトリ。Duet の受信箱) で知らせる。記録するのは時刻・イベント ID・
   フォルダ・本体と conflict コピーの相対パス・通知の結果だけで、中身は書かない。通知の本文には件数・
   時刻・イベント ID しか入れない。送れなければ通知だけ飛ばし、notified=false と理由を記録する
 """

@@ -69,8 +69,7 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
   メッセージは相手側で承認待ちになる。
 - **Duet（ken）に伝えたいこと・報告・質問は `duet-notify "本文"` で送る。** enda-bot の受信箱
   （`~/.local/share/enda-bot-mcp/duet-inbox.jsonl`）に入り、Duet が enda-bot-mcp の `duet_inbox_read` で
-  定期的に読みに来る（Discord のメインチャンネルにも投稿される。そちらは 2000 字で切られる）。返事は Duet から
-  send_message で来る。enda-bot 以外の PC から呼んでも ssh で enda-bot の本体に渡る（dotfiles の `bin/duet-notify`）。
+  定期的に読みに来る。返事は Duet から send_message で来る。enda-bot 以外の PC から呼んでも ssh で enda-bot の本体に渡る（dotfiles の `bin/duet-notify`）。
   **「Duet へ連絡する方法が無い」とは言わない** —— 必ずこの手段がある。送るのは結果・
   詰まった理由・ken の判断が要る点だけ、短く。`--from <名前>` で送り元を名乗れる（既定は作業ディレクトリ名@ホスト）。
 - **権限モードは会話ログで確かめる。** 起動フラグ（`--permission-mode`・`ps`）は新しく立てる会話にしか効かず、
