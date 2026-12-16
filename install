@@ -339,14 +339,8 @@ while read -r group src dst; do
 done < <(links)
 
 # systemd unit は 1ファイル 1リンク (glob をそのまま ln に渡すと状態が取れない)
-# ConditionHost= を書いた unit (enda-bot でだけ動くものなど) は、その機械でだけ張る
 for f in "$DOTFILES"/systemd/*; do
   [ -e "$f" ] || continue
-  host=$(sed -n 's/^ConditionHost=//p' "$f" | head -1)
-  if [ -n "$host" ] && [ "$host" != "$(hostname)" ]; then
-    emit skip "$HOME/.config/systemd/user/$(basename "$f")" "ConditionHost=$host の unit"
-    continue
-  fi
   link "$f" "$HOME/.config/systemd/user/$(basename "$f")"
 done
 

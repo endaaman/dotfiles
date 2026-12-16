@@ -1,0 +1,43 @@
+#!/bin/bash
+# 手元の PC から enda-bot (常駐マシン) を使う入口。bot の上で動くものの本体は endaaman/enda-bot (private)。
+#
+#   enda-bot relogin [host]   bot の Claude Code の再ログインを 1 コマンドで。ブラウザで URL が開くので、承認して
+#                             「コードをコピー」を押すだけ (クリップボードを見張り、コードが来たら ssh で bot に渡す)
+#   enda-bot dsh [host]       bot の dsh の Web UI のログイン URL をブラウザで開く
+#
+# host の既定は enda-bot。bot の上のコマンドは ~/.local/bin にある (enda-bot repo の ./install が張る)
+set -euo pipefail
+
+die() { echo "enda-bot: $*" >&2; exit 1; }
+
+cmd_relogin() {
+  local host=${1:-enda-bot} out url code before
+  out=$(ssh "$host" '~/.local/bin/claude-rc login' 2>/dev/null) || die "$host で login を始められない"
+  url=$(grep -m1 -o 'https://[^ ]*' <<<"$out") || die "URL が取れない: $out"
+  before=$(cb-paste 2>/dev/null | tr -d '[:space:]' || true)
+  echo "$url"
+  xdg-open "$url" >/dev/null 2>&1 || echo "上の URL をブラウザで開く" >&2
+  echo "承認して「コードをコピー」を押す (5 分待つ)" >&2
+  for _ in $(seq 300); do
+    sleep 1
+    code=$(cb-paste 2>/dev/null | tr -d '[:space:]') || continue
+    [ "$code" != "$before" ] || continue
+    if [[ $code =~ ^[A-Za-z0-9_-]{20,}#[A-Za-z0-9_-]{20,}$ ]]; then
+      printf '%s\n' "$code" | ssh "$host" '~/.local/bin/claude-rc login -'
+      return
+    fi
+  done
+  die "コードが来なかった (enda-bot relogin $host でやり直す)"
+}
+
+cmd_dsh() {
+  local host=${1:-enda-bot} url
+  url=$(ssh "$host" '~/.local/bin/dsh-web url') || die "$host で URL が取れない"
+  xdg-open "$url" >/dev/null 2>&1 || { echo "$url"; echo "上の URL をブラウザで開く" >&2; }
+}
+
+case ${1:-} in
+  relogin|dsh) c=$1; shift; "cmd_$c" "$@" ;;
+  ''|-h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
+  *) die "知らないサブコマンド: $1 (enda-bot --help)" ;;
+esac

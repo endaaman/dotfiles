@@ -70,7 +70,8 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
 - **Duet（ken）に伝えたいこと・報告・質問は `duet-notify "本文"` で送る。** enda-bot の受信箱
   （`~/.local/share/enda-bot-mcp/duet-inbox.jsonl`）に入り、Duet が enda-bot-mcp の `duet_inbox_read` で
   定期的に読みに来る（Discord のメインチャンネルにも投稿される。そちらは 2000 字で切られる）。返事は Duet から
-  send_message で来る。**「Duet へ連絡する方法が無い」とは言わない** —— 必ずこの手段がある。送るのは結果・
+  send_message で来る。enda-bot 以外の PC から呼んでも ssh で enda-bot の本体に渡る（dotfiles の `bin/duet-notify`）。
+  **「Duet へ連絡する方法が無い」とは言わない** —— 必ずこの手段がある。送るのは結果・
   詰まった理由・ken の判断が要る点だけ、短く。`--from <名前>` で送り元を名乗れる（既定は作業ディレクトリ名@ホスト）。
 - **権限モードは会話ログで確かめる。** 起動フラグ（`--permission-mode`・`ps`）は新しく立てる会話にしか効かず、
   開き直した会話は元のモードで戻る。実際のモードは `~/.claude/projects/<dir>/<session>.jsonl` の直近の
@@ -78,8 +79,10 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
 - **Duet の受け口は enda-bot の hub（`~/hub`、auto）。** enda-bot で常駐するのは hub だけで、`claude-rc` が立てるセッションは
   全部 auto。Duet の「メッセージを常に許可」は受け手が auto のときだけ効く。hub は systemd の `claude-rc-hub.service`
   （Restart=always）が持ち、落ちたら enda-bot-mcp の `hub_restart` ツールで claude.ai から起こし直せる。
-- **受け口・宛先・権限モードを変えたら、関係するメモとルールを同じ作業で直す**（hub の CLAUDE.md、
-  dotfiles の `claude/`、各 memory、Duet 側のメモ）。片方だけ直すと、古い宛先に送られ続ける。
+  bot の上で動くもの（`claude-rc`・`claude-browser`・`duet-notify` の本体・unit・hub への指示）は
+  `~/src/github.com/endaaman/enda-bot`（private）にある。dotfiles にあるのは PC から使う入口（`enda-bot`・`duet-notify`）だけ。
+- **受け口・宛先・権限モードを変えたら、関係するメモとルールを同じ作業で直す**（enda-bot repo の `sessions/`
+  （hub・duet-relay・dsh への指示）、dotfiles の `claude/CLAUDE.md`、各 memory、Duet 側のメモ）。片方だけ直すと、古い宛先に送られ続ける。
 - **他 repo に手が及ぶときは、その repo のセッションに先に一声かける**（ken 指示 2026-09-26）。
   対象: 相手 repo のファイルを編集する / 相手 repo の dev サーバーを再起動する / 共有資源
   （共有 Postgres のコンテナ・DB、ブラウザ）を作り直す・止める / 契約面（app の `/vision/v0/*`、

@@ -1,127 +1,21 @@
-#!/usr/bin/env python3
-"""Duet (ken) に短い知らせを送る。受信箱に残し、Discord のメインチャンネルにも投稿する。
+#!/bin/bash
+# Duet (ken) への知らせを、enda-bot の duet-notify に渡す (受信箱も Discord の webhook も enda-bot にだけある)。
+# 使い方は bot 側と同じ: duet-notify "本文" / echo 本文 | duet-notify / --from <名前> / --check
+#
+# - enda-bot の上では ~/.local/bin/duet-notify (enda-bot repo の本体) をそのまま呼ぶ
+# - ほかの PC からは ssh で渡す。送り元 (--from) を書かなければ、ここで「<作業ディレクトリ名>@<ホスト名>」を付ける
+set -euo pipefail
 
-  duet-notify "本文"                引数を本文にして送る
-  echo 本文 | duet-notify           引数が無ければ標準入力を本文にする
-  duet-notify --from <名前> "本文"  送り元の名前 (既定は $DUET_NOTIFY_FROM か「<作業ディレクトリ名>@<ホスト名>」)
-  duet-notify --check               受信箱と webhook ファイルの場所・あるかどうかを出す (送らない)
+BOT=${DUET_NOTIFY_HOST:-enda-bot}
+REAL='~/.local/bin/duet-notify'
 
-受信箱: $DUET_INBOX (既定 ~/.local/share/enda-bot-mcp/duet-inbox.jsonl)。1 行 1 件の JSON
-  {"id", "time", "from", "text", "read": false}。Duet が enda-bot-mcp の duet_inbox_read で定期的に読みに来て既読にする。
-  ローカルだけ (Syncthing・NAS に置かない)。書くときは flock で排他する (読む側と同じ)
+if [ "$(hostname)" = "$BOT" ]; then
+  exec "$HOME/.local/bin/duet-notify" "$@"
+fi
 
-webhook の URL: $DUET_NOTIFY_WEBHOOK (既定 ~/.config/duet/discord-webhook) に 1 行。
-  権限 600、Syncthing・dotfiles の外 (enda-bot にだけ置く)。URL は出力・エラーに出さない
-本文は 2000 字で切る。メンション (@everyone・@here・ユーザー・ロール) は効かせない
-終了コード: 0 受信箱に入った (Discord に送れなかったときは標準エラーに注意を出す) /
-  1 受信箱に入らなかった (理由を標準エラーに) / 2 使い方の誤り・本文が空
-"""
-import fcntl
-import json
-import os
-import secrets
-import socket
-import sys
-from datetime import datetime
-import urllib.error
-import urllib.request
-from pathlib import Path
-
-WEBHOOK = Path(os.environ.get('DUET_NOTIFY_WEBHOOK')
-               or Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'duet/discord-webhook'
-               ).expanduser()
-INBOX = Path(os.environ.get('DUET_INBOX')
-             or Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'enda-bot-mcp/duet-inbox.jsonl'
-             ).expanduser()
-LIMIT = 2000  # Discord の content の上限
-TRUNCATED = '…(省略)'
-
-
-def clip(text):
-    text = text.strip()
-    return text if len(text) <= LIMIT else text[:LIMIT - len(TRUNCATED)] + TRUNCATED
-
-
-def default_from():
-    return os.environ.get('DUET_NOTIFY_FROM') or f'{Path.cwd().name}@{socket.gethostname()}'
-
-
-def to_inbox(text, sender):
-    """受信箱に 1 件足す。(入ったか, 入らなかった理由)"""
-    now = datetime.now().astimezone()
-    rec = {'id': now.strftime('%Y%m%d%H%M%S') + '-' + secrets.token_hex(3), 'time': now.isoformat(timespec='seconds'),
-           'from': sender, 'text': text.strip(), 'read': False}
-    try:
-        INBOX.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        fd = os.open(INBOX, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        with os.fdopen(fd, 'a', encoding='utf-8') as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
-            f.write(json.dumps(rec, ensure_ascii=False) + '\n')
-        return True, None
-    except OSError as e:
-        return False, f'受信箱に書けない ({INBOX}: {e.strerror})'
-
-
-def send(text):
-    """text を送る。(送れたか, 送れなかった理由)。理由に URL が混ざらないよう、例外の文面はそのまま使わない"""
-    try:
-        url = WEBHOOK.read_text().strip()
-    except FileNotFoundError:
-        return False, f'webhook ファイルが無い ({WEBHOOK})'
-    except OSError as e:
-        return False, f'webhook ファイルを読めない ({WEBHOOK}: {e.strerror})'
-    if not url:
-        return False, f'webhook ファイルが空 ({WEBHOOK})'
-    body = json.dumps({'content': clip(text), 'allowed_mentions': {'parse': []}}).encode()
-    # 既定の Python-urllib の User-Agent は Discord (Cloudflare) に弾かれることがある
-    req = urllib.request.Request(url, data=body, method='POST', headers={
-        'Content-Type': 'application/json', 'User-Agent': 'duet-notify'})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            r.read()
-        return True, None
-    except urllib.error.HTTPError as e:
-        return False, f'送れなかった (HTTP {e.code})'
-    except urllib.error.URLError as e:
-        reason = e.reason.strerror if isinstance(e.reason, OSError) and e.reason.strerror else type(e.reason).__name__
-        return False, f'送れなかった ({reason})'
-    except Exception as e:  # ValueError (URL の形が変) など。文面に URL が入るので型名だけ
-        return False, f'送れなかった ({type(e).__name__})'
-
-
-def main(argv):
-    if argv[:1] in (['-h'], ['--help']):
-        print(__doc__.strip())
-        return 0
-    if argv == ['--check']:
-        print(f'受信箱 {INBOX} ({"ある" if INBOX.is_file() else "まだ無い (最初の 1 件で作る)"})')
-        ok = WEBHOOK.is_file()
-        print(f'webhook {WEBHOOK} ({"ある" if ok else "無い"})')
-        return 0
-    sender = default_from()
-    if argv[:1] == ['--from']:
-        if len(argv) < 2 or not argv[1].strip():
-            print('duet-notify: --from に名前が要る', file=sys.stderr)
-            return 2
-        sender, argv = argv[1].strip(), argv[2:]
-    if argv[:1] == ['--']:
-        argv = argv[1:]
-    elif argv[:1] and argv[0].startswith('-'):
-        print(f'duet-notify: 知らないオプション {argv[0]}', file=sys.stderr)
-        return 2
-    text = ' '.join(argv) if argv else sys.stdin.read()
-    if not text.strip():
-        print('duet-notify: 本文が空', file=sys.stderr)
-        return 2
-    ok, why = to_inbox(text, sender)
-    sent, why_d = send(text)
-    if not ok:
-        print(f'duet-notify: {why}' + ('' if sent else f'。Discord にも {why_d}'), file=sys.stderr)
-        return 1
-    if not sent:
-        print(f'duet-notify: 受信箱には入った。Discord は {why_d}', file=sys.stderr)
-    return 0
-
-
-if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))
+args=("$@")
+case " $* " in
+  *" --from "*|*" --check "*) ;;
+  *) args=(--from "${DUET_NOTIFY_FROM:-$(basename "$PWD")@$(hostname)}" "${args[@]}") ;;
+esac
+exec ssh -o BatchMode=yes "$BOT" "$REAL $(printf '%q ' "${args[@]}")"
