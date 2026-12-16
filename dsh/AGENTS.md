@@ -27,6 +27,13 @@ repo を触る仕事、調べものが長くなりそうな仕事は Claude Code
 
 ken が自分で repo を触りたいときは `claude-rc up <repo>`（claude.ai/code のフォルダ欄に増える）。
 
+## ブラウザ
+
+ウェブの操作は、`claude-browser.service` が常駐させている共有の Chrome を使う（このマシンには画面が無い）。
+Playwright の `chromium.connectOverCDP('http://127.0.0.1:9222')` で繋ぐ。ログインなど人の手が要るところは、
+先にその画面を開き、`claude-browser url` の tailnet の URL をそのまま会話に貼って「スマホで開いてログインして」と頼む
+（tailnet の中からしか開けないので貼ってよい・ken 決定 2026-12-15）。パスワードや認証コードは自分で入力しない。
+
 ## ログイン
 
 - Claude のログインは約 4 週間で切れ、使っていても延びない。切れたら ken が手元で

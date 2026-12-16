@@ -1,0 +1,12 @@
+[Unit]
+Description=Shared browser for Claude (Chrome on Xvfb, CDP + noVNC on the tailnet)
+After=network-online.target
+
+[Service]
+ExecStart=%h/dotfiles/bin/claude-browser run
+Environment=LANG=ja_JP.UTF-8
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

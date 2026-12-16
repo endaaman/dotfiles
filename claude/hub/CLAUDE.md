@@ -31,6 +31,22 @@ repo の作業はここで抱えない。作業する場所にセッションを
   NFS は hard なので、NAS が見えないあいだは 3 つを触る処理が止まる（kill はできる）。
   claude.ai のコネクタ（Gmail・カレンダー・Drive・Slack など）も使える。
 
+## ブラウザ
+
+どの Chrome を使うかは `~/.claude/CLAUDE.md` の「ブラウザ操作」に従う（最初に ken にスマホか PC かを聞く）。
+そこで enda-bot の共有 Chrome を使うと決まったら、以下のとおり。このマシンには画面が無いので、
+`claude-browser.service`（実体は dotfiles の `bin/claude-browser`）が仮想画面の上で Chrome を常駐させている。
+ログインはプロファイルに残る。
+
+- 繋ぎ方: Playwright（mise の node にグローバル）の `chromium.connectOverCDP('http://127.0.0.1:9222')` →
+  `browser.contexts()[0]`。終わったら `browser.close()`（接続が切れるだけで Chrome は残る）
+- ログイン・認証コード・CAPTCHA など人の手が要るところは、自分で入力しない。先にその画面を Chrome で開き、
+  `claude-browser url` が出す **tailnet の URL をそのまま会話に貼って**「スマホで開いてログインして」と頼む
+  （ken 決定 2026-12-15。tailnet の中からしか開けない。パスワード入りだが会話に貼ってよい）。添える案内は
+  「小さければ横持ちかピンチ・文字は左端の ▶ のツールバーからキーボード」。済んだと言われたら、
+  CDP 側でログインできているかを確かめてから続きをやる
+- 状態は `claude-browser status`（開いているタブも出る）
+
 ## ログイン
 
 - Remote Control は `claude auth login` の保存済みログインでしか動かない（setup-token・API キーは不可）。

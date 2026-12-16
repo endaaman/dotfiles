@@ -1,0 +1,147 @@
+#!/bin/bash
+# Claude と ken が 1 つのブラウザを共有する。Claude は CDP で操作し、ログインなど人の手が要るときは
+# ken がスマホや PC のブラウザ (noVNC) から同じ画面に入って操作する。画面の無いサーバー (enda-bot) 用。
+#
+#   claude-browser run          Xvfb + Google Chrome + x11vnc + noVNC を立てて待つ (claude-browser.service から)
+#   claude-browser url [--qr]   ken が開く noVNC の URL (パスワード付き) を出す。--qr で端末に QR も出す (スマホ用)
+#   claude-browser status       各ポートの待ち受けと、Chrome が開いているタブ
+#   claude-browser cdp          Claude が繋ぐ CDP のエンドポイントを出す
+#
+# - Claude からの接続: Playwright の chromium.connectOverCDP('http://127.0.0.1:9222') で繋ぎ、
+#   browser.contexts()[0] (= このプロファイル) を使う。browser.close() は接続を切るだけで Chrome は残る
+# - ken の入口は 2 つ:
+#     スマホ・PC (tailnet)   `claude-browser url` の URL を開く (tailscale の IP にだけ bind・LAN には出さない)
+#     ssh 越し               ssh -L 6080:<tailscale IP>:6080 -L 9222:localhost:9222 enda-bot して
+#                            http://localhost:6080/vnc.html か、手元の Chrome の chrome://inspect
+#                            (Configure… に localhost:9222) → inspect
+# - CDP (9222) と VNC (5900) は 127.0.0.1 だけ。CDP に繋げる者はブラウザを完全に操作できる
+# - プロファイル (Cookie・ログイン) は ~/.local/share/claude-browser/profile に残る。再起動しても生きる
+# - VNC のパスワードは初回に作って ~/.config/claude-browser/ に置く (VNC の仕様で 8 文字まで)。
+#   URL はパスワード入り。ken との会話には貼ってよい (tailnet からしか開けない・ken 決定 2026-12-15) が、
+#   それ以外の人や場所には出さない。作り直すなら passwd を消して `systemctl --user restart claude-browser`
+# - Chrome は自動操作のフラグ (--enable-automation 等) を付けずに起動する (Google のログインに弾かれないように)
+set -euo pipefail
+
+DISPLAY_NUM=${CLAUDE_BROWSER_DISPLAY:-99}
+SCREEN=${CLAUDE_BROWSER_SCREEN:-1280x900}
+CDP_PORT=${CLAUDE_BROWSER_CDP_PORT:-9222}
+VNC_PORT=${CLAUDE_BROWSER_VNC_PORT:-5900}
+WEB_PORT=${CLAUDE_BROWSER_WEB_PORT:-6080}
+STATE=$HOME/.local/share/claude-browser
+CONF=${XDG_CONFIG_HOME:-$HOME/.config}/claude-browser
+PROFILE=$STATE/profile
+PASSFILE=$CONF/passwd        # 平文 (url が読む)
+RFBAUTH=$CONF/vncpasswd      # x11vnc 用
+NOVNC=/usr/share/novnc
+
+die() { echo "claude-browser: $*" >&2; exit 1; }
+
+ts_ip() {
+  tailscale ip -4 2>/dev/null | head -1 || true
+}
+
+ensure_password() {
+  mkdir -p "$CONF"
+  chmod 700 "$CONF"
+  if [ ! -s "$PASSFILE" ]; then
+    (umask 077; openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-8 >"$PASSFILE")
+  fi
+  if [ ! -s "$RFBAUTH" ] || [ "$PASSFILE" -nt "$RFBAUTH" ]; then
+    (umask 077; x11vnc -storepasswd "$(cat "$PASSFILE")" "$RFBAUTH" >/dev/null 2>&1)
+  fi
+}
+
+wait_for() { # <説明> <コマンド...>
+  local what=$1; shift
+  for _ in $(seq 1 50); do
+    "$@" >/dev/null 2>&1 && return 0
+    sleep 0.2
+  done
+  die "$what が立ち上がらない"
+}
+
+cmd_run() {
+  local ip
+  ip=$(ts_ip)
+  [ -n "$ip" ] || die "tailscale の IP が取れない (tailscale up 済みか)"
+  command -v google-chrome >/dev/null || die "google-chrome が無い"
+  ensure_password
+  mkdir -p "$PROFILE"
+
+  export DISPLAY=:$DISPLAY_NUM
+  # 前回落ちたときの残骸
+  rm -f "/tmp/.X$DISPLAY_NUM-lock" "/tmp/.X11-unix/X$DISPLAY_NUM"
+  rm -f "$PROFILE/SingletonLock" "$PROFILE/SingletonSocket" "$PROFILE/SingletonCookie"
+
+  trap 'kill $(jobs -p) 2>/dev/null; wait' EXIT
+
+  Xvfb "$DISPLAY" -screen 0 "${SCREEN}x24" -nolisten tcp &
+  wait_for Xvfb test -S "/tmp/.X11-unix/X$DISPLAY_NUM"
+
+  local w=${SCREEN%x*} h=${SCREEN#*x}
+  google-chrome \
+    --user-data-dir="$PROFILE" \
+    --remote-debugging-port="$CDP_PORT" \
+    --remote-debugging-address=127.0.0.1 \
+    --no-first-run --no-default-browser-check \
+    --lang=ja --window-position=0,0 --window-size="$w,$h" \
+    --password-store=basic \
+    about:blank &
+  wait_for "Chrome の CDP" curl -fs "http://127.0.0.1:$CDP_PORT/json/version"
+
+  x11vnc -display "$DISPLAY" -rfbport "$VNC_PORT" -localhost -rfbauth "$RFBAUTH" \
+    -forever -shared -noxdamage -quiet &
+  wait_for x11vnc bash -c "exec 3<>/dev/tcp/127.0.0.1/$VNC_PORT"
+
+  websockify --web "$NOVNC" "$ip:$WEB_PORT" "127.0.0.1:$VNC_PORT" &
+
+  # localhost 向けの入口 (Claude のアプリのプレビュー用)。/ を開くとパスワード付きで vnc.html へ飛ぶ。
+  # localhost の CDP は元から認証なしで全操作できるので、ここにパスワードを求めても守りは増えない
+  local web=$STATE/web
+  rm -rf "$web"; mkdir -p "$web"; chmod 700 "$web"
+  for f in "$NOVNC"/*; do ln -s "$f" "$web/"; done
+  rm -f "$web/index.html"
+  (umask 077; printf '<!doctype html><meta http-equiv="refresh" content="0;url=vnc.html?autoconnect=1&resize=scale&password=%s">\n' \
+    "$(cat "$PASSFILE")" >"$web/index.html")
+  websockify --web "$web" "127.0.0.1:$WEB_PORT" "127.0.0.1:$VNC_PORT" &
+
+  echo "claude-browser: ready  noVNC http://$ip:$WEB_PORT/vnc.html (tailnet) http://127.0.0.1:$WEB_PORT/ (local)  CDP http://127.0.0.1:$CDP_PORT"
+  # どれか 1 つでも落ちたら全部畳んで systemd に立て直させる
+  wait -n
+  die "子プロセスが落ちた"
+}
+
+cmd_url() {
+  local ip host q
+  ip=$(ts_ip)
+  [ -s "$PASSFILE" ] || die "パスワードがまだ無い (claude-browser.service が一度も起動していない)"
+  host=$(hostname)
+  q="autoconnect=1&resize=scale&password=$(cat "$PASSFILE")"
+  echo "http://$host:$WEB_PORT/vnc.html?$q"
+  echo "http://$ip:$WEB_PORT/vnc.html?$q"
+  if [ "${1:-}" = --qr ]; then
+    command -v qrencode >/dev/null || die "qrencode が無い (sudo apt install qrencode)"
+    qrencode -t ansiutf8 "http://$ip:$WEB_PORT/vnc.html?$q"
+  fi
+}
+
+cmd_status() {
+  local ip
+  ip=$(ts_ip)
+  ss -ltn | awk -v a="127.0.0.1:$CDP_PORT" -v b="127.0.0.1:$VNC_PORT" -v c="$ip:$WEB_PORT" \
+    '$4==a{print "CDP   " a " listening"} $4==b{print "VNC   " b " listening"} $4==c{print "noVNC " c " listening"}'
+  local tabs
+  if tabs=$(curl -fs "http://127.0.0.1:$CDP_PORT/json/list"); then
+    python3 -c 'import json,sys; [print("tab  ", t["title"][:60], t["url"][:80]) for t in json.load(sys.stdin) if t["type"]=="page"]' <<<"$tabs"
+  else
+    echo "Chrome に繋がらない (journalctl --user -u claude-browser)"
+  fi
+}
+
+case ${1:-} in
+  run) cmd_run ;;
+  url) shift; cmd_url "$@" ;;
+  status) cmd_status ;;
+  cdp) echo "http://127.0.0.1:$CDP_PORT" ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
