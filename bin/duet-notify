@@ -11,13 +11,13 @@ BOT=${DUET_NOTIFY_HOST:-enda-bot}
 BOT_USER=${DUET_NOTIFY_USER:-ken}
 REAL='~/.local/bin/duet-notify'
 
-if [ "$(hostname)" = "$BOT" ]; then
+if [ "$(uname -n)" = "$BOT" ]; then
   exec "$HOME/.local/bin/duet-notify" "$@"
 fi
 
 args=("$@")
 case " $* " in
   *" --from "*|*" --check "*) ;;
-  *) args=(--from "${DUET_NOTIFY_FROM:-$(basename "$PWD")@$(hostname)}" "${args[@]}") ;;
+  *) args=(--from "${DUET_NOTIFY_FROM:-$(basename "$PWD")@$(uname -n)}" "${args[@]}") ;;
 esac
 exec ssh -o BatchMode=yes "$BOT_USER@$BOT" "$REAL $(printf '%q ' "${args[@]}")"
