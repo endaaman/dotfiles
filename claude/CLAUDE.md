@@ -63,10 +63,13 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
   dev サーバー。同時に2つが触ると互いを壊す。
 - **複数セッション**: ken は repo ごと（scan / vision / app …）に Claude セッションを立てる。
   同じ repo に 2 つ居ることもある。他セッションの把握は **`ListAgents`**（同じマシンの
-  session が `<repo>-<hash>` の名前で並ぶ。tmux の window 一覧を掘る必要は無い）。
+  session が `<repo>-<hash>` の名前で並ぶ。tmux の window 一覧を掘る必要は無い）。claude は起動時に
+  Remote Control が有効（`claude/settings.json` の `remoteControlAtStartup`）なので、ほかのマシンの session も
+  「Remote Control」の行で並ぶ。
 - **他セッションへの連絡は `SendMessage`**。tmux にキーは送らない（実行中の画面を踏み潰す）。
-  `@path` は相手側で何も添付されないので本文を書く。permission mode が違う session への
-  メッセージは相手側で承認待ちになる。
+  `@path` は相手側で何も添付されないので本文を書く。ken 専用のマシン（enda-bot・enda-personal・enda-home・
+  enda-spark）は各マシンの `~/.claude/settings.json` が `crossSessionInbound: accept` なので承認なしで届く。
+  それ以外のマシンでは、permission mode が違う session へのメッセージは相手側で承認待ちになる。
 - **Duet（ken）に伝えたいこと・報告・質問は `duet-notify "本文"` で送る。** enda-bot の受信箱
   （`~/.local/share/enda-bot-mcp/duet-inbox.jsonl`）に入り、Duet が enda-bot-mcp の `duet_inbox_read` で
   定期的に読みに来る。返事は Duet から send_message で来る。enda-bot 以外の PC から呼んでも ssh で enda-bot の本体に渡る（dotfiles の `bin/duet-notify`）。
