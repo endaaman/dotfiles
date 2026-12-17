@@ -7,6 +7,8 @@
 set -euo pipefail
 
 BOT=${DUET_NOTIFY_HOST:-enda-bot}
+# enda-bot のユーザーは ken（prism-gpu のように手元のユーザー名が違うマシンからも ken で入る）
+BOT_USER=${DUET_NOTIFY_USER:-ken}
 REAL='~/.local/bin/duet-notify'
 
 if [ "$(hostname)" = "$BOT" ]; then
@@ -18,4 +20,4 @@ case " $* " in
   *" --from "*|*" --check "*) ;;
   *) args=(--from "${DUET_NOTIFY_FROM:-$(basename "$PWD")@$(hostname)}" "${args[@]}") ;;
 esac
-exec ssh -o BatchMode=yes "$BOT" "$REAL $(printf '%q ' "${args[@]}")"
+exec ssh -o BatchMode=yes "$BOT_USER@$BOT" "$REAL $(printf '%q ' "${args[@]}")"
