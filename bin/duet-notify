@@ -3,7 +3,7 @@
 # 使い方は bot 側と同じ: duet-notify "本文" / echo 本文 | duet-notify / --from <名前> / --check
 #
 # - enda-bot の上では ~/.local/bin/duet-notify (enda-bot repo の本体) をそのまま呼ぶ
-# - ほかの PC からは ssh で渡す。送り元 (--from) を書かなければ、ここで「<作業ディレクトリ名>@<ホスト名>」を付ける
+# - ほかの PC からは ssh で渡す。送り元は「<名前>@<ホスト名>」で渡す (名前の既定は作業ディレクトリ名)
 set -euo pipefail
 
 BOT=${DUET_NOTIFY_HOST:-enda-bot}
@@ -15,9 +15,15 @@ if [ "$(uname -n)" = "$BOT" ]; then
   exec "$HOME/.local/bin/duet-notify" "$@"
 fi
 
+# 送り元は必ず「<名前>@<このマシン>」にする（--from に @ が無ければ足す。無指定なら作業ディレクトリ名）
 args=("$@")
-case " $* " in
-  *" --from "*|*" --check "*) ;;
-  *) args=(--from "${DUET_NOTIFY_FROM:-$(basename "$PWD")@$(uname -n)}" "${args[@]}") ;;
-esac
+if [ "${1:-}" = "--from" ] && [ $# -ge 2 ]; then
+  from=$2; shift 2
+  [[ $from == *@* ]] || from="$from@$(uname -n)"
+  args=(--from "$from" "$@")
+elif [ "${1:-}" != "--check" ]; then
+  from=${DUET_NOTIFY_FROM:-$(basename "$PWD")}
+  [[ $from == *@* ]] || from="$from@$(uname -n)"
+  args=(--from "$from" "${args[@]}")
+fi
 exec ssh -o BatchMode=yes "$BOT_USER@$BOT" "$REAL $(printf '%q ' "${args[@]}")"
