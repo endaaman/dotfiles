@@ -67,9 +67,9 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
   Remote Control が有効（`claude/settings.json` の `remoteControlAtStartup`）なので、ほかのマシンの session も
   「Remote Control」の行で並ぶ。
 - **他セッションへの連絡は `SendMessage`**。tmux にキーは送らない（実行中の画面を踏み潰す）。
-  `@path` は相手側で何も添付されないので本文を書く。ken 専用のマシン（enda-bot・enda-personal・enda-home・
-  enda-spark）は各マシンの `~/.claude/settings.json` が `crossSessionInbound: accept` なので承認なしで届く。
-  それ以外のマシンでは、permission mode が違う session へのメッセージは相手側で承認待ちになる。
+  `@path` は相手側で何も添付されないので本文を書く。enda-bot・enda-personal・enda-home・
+  enda-spark・prism-gpu は各マシンの `~/.claude/settings.json` が `crossSessionInbound: accept` なので承認なしで届く
+  （dotfiles の settings.json では配らない）。
 - **Duet（ken）に伝えたいこと・報告・質問は `duet-notify "本文"` で送る。** enda-bot の受信箱
   （`~/.local/share/enda-bot-mcp/duet-inbox.jsonl`）に入り、Duet が enda-bot-mcp の `duet_inbox_read` で
   定期的に読みに来る。返事は Duet から send_message で来る。enda-bot 以外の PC から呼んでも ssh で enda-bot の本体に渡る（dotfiles の `bin/duet-notify`）。
