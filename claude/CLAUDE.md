@@ -72,7 +72,7 @@ global gitignore (`,*/`) で ignore 済み。Claude Code はこれらを前提�
   （dotfiles の settings.json では配らない）。
 - **Duet（ken）に伝えたいこと・報告・質問は `duet-notify "本文"` で送る。** enda-bot の受信箱
   （`~/.local/share/enda-bot-mcp/duet-inbox.jsonl`）に入り、Duet が enda-bot-mcp の `duet_inbox_read` で
-  定期的に読みに来る。返事は Duet から send_message で来る。enda-bot 以外の PC から呼んでも ssh で enda-bot の本体に渡る（dotfiles の `bin/duet-notify`）。
+  起きたターンの最初に読む（朝 9 時のまとめと 9〜17 時台のチェックインでも読むので、いつかは必ず拾われるが即時ではない）。返事は Duet から send_message で来る。enda-bot 以外の PC から呼んでも ssh で enda-bot の本体に渡る（dotfiles の `bin/duet-notify`）。
   **「Duet へ連絡する方法が無い」とは言わない** —— 必ずこの手段がある。送るのは結果・
   詰まった理由・ken の判断が要る点だけ、短く。`--from <名前>` で送り元を名乗れる（既定は作業ディレクトリ名@ホスト）。
   - **頼めること:** メール（下書き。送るのは ken の確認後）・カレンダー・リマインド（Duet が入れる。カレンダーには入れない）・
