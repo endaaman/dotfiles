@@ -1,0 +1,14 @@
+{
+  "rules": {
+    "@textlint-ja/preset-ai-writing": true,
+    "preset-ja-technical-writing": {
+      "sentence-length": { "max": 100 },
+      "max-ten": { "max": 3 },
+      "no-exclamation-question-mark": false,
+      "ja-no-mixed-period": false,
+      "no-doubled-joshi": { "strict": false },
+      "ja-no-weak-phrase": true,
+      "max-kanji-continuous-len": { "max": 7 }
+    }
+  }
+}

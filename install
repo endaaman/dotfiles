@@ -196,6 +196,7 @@ base  vim                   $HOME/.vim
 base  nvim                  $HOME/.config/nvim
 base  claude/statusline.sh  $HOME/.claude/statusline.sh
 base  claude/CLAUDE.md      $HOME/.claude/CLAUDE.md
+base  claude/skills/ai-go  $HOME/.claude/skills/ai-go
 base  claude/skills/grill-me  $HOME/.claude/skills/grill-me
 base  claude/skills/grill-with-docs  $HOME/.claude/skills/grill-with-docs
 base  claude/skills/setup-tmux  $HOME/.claude/skills/setup-tmux
