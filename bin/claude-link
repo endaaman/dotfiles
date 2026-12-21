@@ -1,0 +1,75 @@
+#!/bin/bash
+# claude-link [--dry-run]
+#   同期フォルダに置いた Claude 用の非公開の共有物を ~/.claude へ symlink する。冪等。
+#
+#   置き場は「何の中身に依存するか」で決める（本 repo は公開なので、ここには置かない）:
+#     ~/Documents/dev/claude/  … ~/Documents に依存するもの・全マシンで要るもの
+#     ~/Sync/dev/claude/       … ~/Sync に依存するもの
+#   どちらも同じ形で、足したら各マシンでこれを叩くだけでよい:
+#     *.md                   → ~/.claude/<名前>.md
+#     skills/<名前>/SKILL.md → ~/.claude/skills/<名前>
+#
+#   置き場が無いマシン（~/Sync を同期していない等）では張らずに skip を出す。
+#   そこからは enda-bot-mcp の files_read で ~/Sync/dev/claude/... を読む。
+#
+#   stdout は TSV（状態 \t 対象 \t 詳細）: ok/new/relink/conflict/remove/skip
+#     conflict … 実体や、別の置き場の同名のものがあるので触らない
+#     remove   … 置き場から消えたもののリンクを外した
+set -euo pipefail
+shopt -s nullglob
+
+DRY_RUN=false
+case "${1-}" in
+  '') ;;
+  --dry-run) DRY_RUN=true ;;
+  *) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0" >&2; exit 1 ;;
+esac
+
+BASES=("$HOME/Documents/dev/claude" "$HOME/Sync/dev/claude")
+DEST=$HOME/.claude
+declare -A SEEN=()
+
+emit() { printf '%s\t%s\t%s\n' "$1" "$2" "${3-}"; }
+
+link() {
+  local src=$1 dst=$2 st=new
+  if [ -n "${SEEN[$dst]:-}" ]; then
+    emit conflict "$dst" "同名が2か所にある: ${SEEN[$dst]} と $src"
+    return
+  fi
+  SEEN[$dst]=$src
+  if [ -L "$dst" ]; then
+    if [ "$(readlink "$dst")" = "$src" ]; then emit ok "$dst"; return; fi
+    st=relink
+  elif [ -e "$dst" ]; then
+    emit conflict "$dst" "実体があるので触らない"
+    return
+  fi
+  if ! $DRY_RUN; then
+    mkdir -p "$(dirname "$dst")"
+    ln -fsn "$src" "$dst"
+  fi
+  emit "$st" "$dst" "$src"
+}
+
+for base in "${BASES[@]}"; do
+  if [ ! -d "$base" ]; then
+    emit skip "$base" "この PC に無い。enda-bot-mcp の files_read で読む"
+    continue
+  fi
+  for f in "$base"/*.md; do
+    case "$f" in *.sync-conflict-*) continue ;; esac
+    link "$f" "$DEST/${f##*/}"
+  done
+  for f in "$base"/skills/*/SKILL.md; do
+    d=${f%/SKILL.md}
+    link "$d" "$DEST/skills/${d##*/}"
+  done
+  # この置き場を指しているのに実体が無いリンクだけを外す
+  for l in "$DEST"/* "$DEST"/skills/*; do
+    [ -L "$l" ] && [ ! -e "$l" ] || continue
+    case "$(readlink "$l")" in "$base"/*) ;; *) continue ;; esac
+    $DRY_RUN || rm -f "$l"
+    emit remove "$l" "置き場に無い"
+  done
+done

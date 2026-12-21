@@ -26,7 +26,7 @@ emit() {
 
 summary() {
   local k out=''
-  for k in ok new relink conflict missing skip; do
+  for k in ok new relink remove conflict missing skip; do
     out+="$k:${TALLY[$k]:-0} "
   done
   log "${CYAN}${out}${NC}"
@@ -252,11 +252,6 @@ SYNCTHING_DIRS=(
   "$HOME/Sync"
 )
 
-# project-mapping は閉域構成・知財状況・取引先名を含むので public な本 repo に
-# 置かない。実体は Syncthing で同期している ~/Documents 配下に置く。
-# CLAUDE.md が @ で読むのでここで繋ぐ。
-CLAUDE_MAPPING=$HOME/Documents/dev/claude/project-mapping.md
-
 # ---------------------------------------------------------------- 引数
 
 DRY_RUN=false
@@ -277,7 +272,7 @@ usage: ./install [--dry-run] [gui] [mise] [tools] [zinit]
 
 パッケージをどの経路で入れるかの方針は docs/packages.md。
 
-stdout は TSV (状態 \t 対象 \t 詳細)。状態は ok/new/relink/conflict/missing/skip。
+stdout は TSV (状態 \t 対象 \t 詳細)。状態は ok/new/relink/remove/conflict/missing/skip。
   ./install --dry-run | awk -F'\t' '$1=="new"'      新しく張られるものだけ
   ./install           | awk -F'\t' '$1!="ok"'       変化したものだけ
 EOF
@@ -359,7 +354,12 @@ else
        "$HOME/.config/systemd/user/default.target.wants/dotfiles-ssh-agent.service"
 fi
 
-link "$CLAUDE_MAPPING" "$HOME/.claude/project-mapping.md"
+# 非公開の Claude 用共有物（project-mapping・スキル）は同期フォルダに置く。置き場の決まりは bin/claude-link
+claude_link_args=()
+if $DRY_RUN; then claude_link_args+=(--dry-run); fi
+while IFS=$'\t' read -r st dst detail; do
+  emit "$st" "$dst" "$detail"
+done < <("$DOTFILES/bin/claude-link" "${claude_link_args[@]}")
 
 # ~/Downloads は Syncthing の inbox フォルダ (~/Sync/Inbox) を指す。inbox を同期していない PC では張らない。
 # 実体のディレクトリの Downloads (enda-bot の共有 Chrome の保存先など) は link が触らない
