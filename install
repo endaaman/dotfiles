@@ -346,9 +346,9 @@ done
 # mask (= /dev/null への symlink) で止める。disable だと preset で復活するので mask。
 link /dev/null "$HOME/.config/systemd/user/gpg-agent-ssh.socket"
 
-# Ubuntu は標準の ssh-agent.socket に任せる。それが無いディストロ（Arch など）では dotfiles の予備を
-# enable する（= default.target.wants へのリンク。systemctl enable と同じ形）。
-if [ -e /usr/lib/systemd/user/ssh-agent.socket ]; then
+# 標準の ssh-agent.socket が openssh_agent で待つディストロ（Ubuntu）はそれに任せる。それ以外（Arch の標準は
+# %t/ssh-agent.socket で待つ）では dotfiles の予備を enable する（= default.target.wants へのリンク。systemctl enable と同じ形）。
+if grep -qs 'openssh_agent' /usr/lib/systemd/user/ssh-agent.socket; then
   emit skip "$HOME/.config/systemd/user/default.target.wants/dotfiles-ssh-agent.service" "標準の ssh-agent.socket を使う"
 else
   link "$DOTFILES/systemd/dotfiles-ssh-agent.service" \

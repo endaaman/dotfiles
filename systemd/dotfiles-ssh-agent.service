@@ -1,10 +1,9 @@
-# ssh-agent.socket を配らないディストロ（Arch）用。Ubuntu は標準の ssh-agent.socket を使うので、
-# install はこれを enable しない。パスは標準と同じ openssh_agent（env.conf もこれを指す）。
+# 標準の ssh-agent.socket が openssh_agent で待たないディストロ（Arch）用。Ubuntu は標準の ssh-agent.socket を
+# 使うので、install はこれを enable しない。パスは Ubuntu の標準と同じ openssh_agent（env.conf もこれを指す）。
 # ~/.ssh/config に AddKeysToAgent yes を入れておく。
 
 [Unit]
 Description=SSH key agent
-ConditionPathExists=!/usr/lib/systemd/user/ssh-agent.socket
 
 [Service]
 Type=simple
